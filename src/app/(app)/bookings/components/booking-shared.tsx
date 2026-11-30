@@ -134,12 +134,12 @@ export function isBookingAdminCreated(
 
 /**
  * Tag `(Admin đặt)` gắn đầu chuyến trên danh sách và chi tiết chuyến của Admin.
+ * Đỏ sáng đặc để điều hành nhận ra ngay chuyến do nhân viên Admin tạo tay.
  */
 export function AdminCreatedBadge() {
   return (
     <Badge
-      variant="outline"
-      className="whitespace-nowrap border-sky-300 bg-sky-100 text-sky-800 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-900/50 dark:text-sky-200 text-[10px] font-semibold px-1.5 py-0"
+      className="whitespace-nowrap border-red-600 bg-red-600 text-white hover:bg-red-600 shadow-sm dark:border-red-500 dark:bg-red-600 dark:text-white text-[10px] font-bold px-1.5 py-0"
     >
       (Admin đặt)
     </Badge>

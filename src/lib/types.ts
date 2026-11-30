@@ -544,6 +544,10 @@ export type TestTripFilter = 'exclude' | 'only';
  *  với {@link TestTripFilter}: bộ lọc tắt là `undefined` để param không bị gửi thừa. */
 export type DuplicateTripFilter = 'exclude' | 'only';
 
+/** Giá trị filter "Admin đặt" ngoài danh sách chuyến đi. Không có 'all' — cùng quy ước
+ *  với {@link TestTripFilter} và {@link DuplicateTripFilter}: bộ lọc tắt là `undefined`. */
+export type AdminCreatedTripFilter = 'only' | 'exclude';
+
 /** Một dòng lịch sử gọi check của 1 chuyến (append-only, mới nhất trước). */
 export type BookingCustomerCallEvent = {
   id: string;
