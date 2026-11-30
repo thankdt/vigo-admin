@@ -21,9 +21,12 @@ describe('isBookingAdminCreated & AdminCreatedBadge (#14)', () => {
     expect(isBookingAdminCreated({ agentUserId: 'ag-1', note: '[Admin] Ghi chú' })).toBe(false);
   });
 
-  it('render đúng tag (Admin đặt)', () => {
+  it('render đúng tag (Admin đặt) màu đỏ nổi bật', () => {
     render(<AdminCreatedBadge />);
-    expect(screen.getByText('(Admin đặt)')).toBeInTheDocument();
+    const badge = screen.getByText('(Admin đặt)');
+    expect(badge).toBeInTheDocument();
+    expect(badge.className).toContain('bg-red-600');
+    expect(badge.className).toContain('text-white');
   });
 });
 
