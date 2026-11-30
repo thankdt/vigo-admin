@@ -64,7 +64,7 @@ import { CreateBookingDialog } from './create-booking-dialog';
 import { ZaloPassConfigDialog } from './zalo-pass-config-dialog';
 import { DriverCommitmentBadge } from './driver-commitment-badge';
 import { bookingToDraft, type BookingDraft } from './duplicate-utils';
-import type { Booking, BookingStatus, CustomerCallFilter, DuplicateTripFilter, Driver, TestTripFilter } from '@/lib/types';
+import type { AdminCreatedTripFilter, Booking, BookingStatus, CustomerCallFilter, DuplicateTripFilter, Driver, TestTripFilter } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -77,13 +77,9 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 
 type SortKey = keyof Booking;
-// PROCESSING is shown as two virtual tabs in the admin UI even though it's a
-// single DB status. NEEDS_ADMIN = unclaimed (5-min auto-cancel + Telegram nags);
-// ADMIN_HANDLING = an admin claimed it and owns the resolution indefinitely.
-// Both are mapped to `status=PROCESSING&processingState=…` on the server.
-// CANCELLED_AFTER_ACCEPT cũng là tab ảo: status=CANCELLED + cancelledState=afterAccept
-// (chuyến đã có tài xế rồi mới huỷ) — cùng khuôn, cùng lý do: không đẻ thêm BookingStatus.
-type TabKey = BookingStatus | 'NEEDS_ADMIN' | 'ADMIN_HANDLING' | 'CANCELLED_AFTER_ACCEPT' | 'ALL';
+// CANCELLED_AFTER_ACCEPT là tab ảo: status=CANCELLED + cancelledState=afterAccept
+// (chuyến đã có tài xế rồi mới huỷ) — không đẻ thêm BookingStatus trên app khách/tài.
+type TabKey = BookingStatus | 'CANCELLED_AFTER_ACCEPT' | 'ALL';
 
 // Outer trip-type tabs: 'all' = no filter (default landing, unchanged behaviour),
 // 'regular' = ride-now (scheduledTime IS NULL), 'scheduled' = booked-ahead (IS NOT NULL).
@@ -133,12 +129,15 @@ type FetchArgs = {
    * Bắt buộc (không `?:`) vì cùng lý do với `testFilter`.
    */
   duplicateFilter: DuplicateTripFilter | 'ALL';
+  /**
+   * Lọc chuyến tạo bởi Admin (`isAdminCreated`). 'ALL' = hiện cả hai (mặc định).
+   * Bắt buộc (không `?:`) vì cùng lý do với `testFilter`.
+   */
+  adminCreatedFilter: AdminCreatedTripFilter | 'ALL';
 };
 
 const tabKeys: TabKey[] = [
   'SEARCHING',
-  'NEEDS_ADMIN',
-  'ADMIN_HANDLING',
   'SCHEDULED',
   'ACCEPTED',
   'PICKED_UP',
@@ -465,6 +464,9 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   // Lọc "Chuyến trùng". Mặc định 'ALL' = hiện cả hai, cùng lý do với chuyến test: đây là
   // màn admin gạt cờ, giấu đi thì chuyến gạt nhầm biến mất khỏi tầm mắt.
   const [duplicateFilter, setDuplicateFilter] = React.useState<DuplicateTripFilter | 'ALL'>('ALL');
+  // Lọc chuyến do Admin tạo (`isAdminCreated`): 'ALL' = tất cả, 'only' = chỉ Admin đặt,
+  // 'exclude' = ẩn Admin đặt. Bỏ qua trên trang /agent-bookings (`agentOnly`).
+  const [adminCreatedFilter, setAdminCreatedFilter] = React.useState<AdminCreatedTripFilter | 'ALL'>('ALL');
   const [routes, setRoutes] = React.useState<Route[]>([]);
   const { options: provinceOptions, names: provinceNames } = useProvinceOptions();
   const isCompactMenu = useIsMobile(1024);
@@ -493,25 +495,15 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   // const [isAccepting, setIsAccepting] = React.useState(false);
 
 
-  const fetchBookings = React.useCallback(async ({ tab, search, bookingId, page, limit, provinceFilter, routeFilter, sort, tripKind, dateFrom, dateTo, testFilter, address, callBefore, duplicateFilter }: FetchArgs) => {
+  const fetchBookings = React.useCallback(async ({ tab, search, bookingId, page, limit, provinceFilter, routeFilter, sort, tripKind, dateFrom, dateTo, testFilter, address, callBefore, duplicateFilter, adminCreatedFilter }: FetchArgs) => {
     setIsLoading(true);
     setError(null);
     try {
-      // Translate the two virtual PROCESSING tabs into the real query —
-      // status=PROCESSING + processingState=unclaimed|claimed. Backend sees
-      // a single enum so the customer/driver apps stay unchanged.
       let status: string | undefined = tab === 'ALL' ? undefined : tab;
-      let processingState: 'unclaimed' | 'claimed' | undefined;
-      // Tab ảo "Huỷ sau khi nhận" — cùng khuôn: BE lọc driverId IS NOT NULL, và nó CHỈ
+      // Tab ảo "Huỷ sau khi nhận" — BE lọc driverId IS NOT NULL, và nó CHỈ
       // có nghĩa kèm status=CANCELLED. Quên gán lại `status` thì tab ra TOÀN BỘ chuyến.
       let cancelledState: 'afterAccept' | undefined;
-      if (tab === 'NEEDS_ADMIN') {
-        status = 'PROCESSING';
-        processingState = 'unclaimed';
-      } else if (tab === 'ADMIN_HANDLING') {
-        status = 'PROCESSING';
-        processingState = 'claimed';
-      } else if (tab === 'CANCELLED_AFTER_ACCEPT') {
+      if (tab === 'CANCELLED_AFTER_ACCEPT') {
         status = 'CANCELLED';
         cancelledState = 'afterAccept';
       }
@@ -520,7 +512,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
       // `params.adress` sẽ compile sạch, `getBookings` bỏ qua field lạ, và ô lọc im lặng
       // không lọc gì. Buộc kiểu theo đúng tham số của getBookings để typo là lỗi biên dịch.
       const params: NonNullable<Parameters<typeof getBookings>[0]> = {
-        page, limit, status, processingState, cancelledState,
+        page, limit, status, cancelledState,
         // Sắp xếp ở server → áp cho toàn bộ dữ liệu của tab, không chỉ trang đang xem.
         sortBy: sort.key,
         order: sort.direction === 'ascending' ? 'ASC' : 'DESC',
@@ -550,6 +542,8 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
       // Chuyến trùng: 'ALL' bỏ hẳn param — cùng lý do với testFilter, màn này vẫn chạy
       // được cả khi backend chưa deploy cột/bộ lọc mới.
       if (duplicateFilter !== 'ALL') params.duplicateFilter = duplicateFilter;
+      // Chuyến Admin đặt: 'ALL' bỏ hẳn param (an toàn khi backend chưa deploy); không áp trên trang đại lý.
+      if (!agentOnly && adminCreatedFilter !== 'ALL') params.adminCreatedFilter = adminCreatedFilter;
 
       const response = await getBookings(params);
       setBookings(response.data);
@@ -576,18 +570,18 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   // "bộ lọc tự tắt", không lỗi, không log. eslint exhaustive-deps KHÔNG chặn được vì
   // next.config bật ignoreDuringBuilds.
   const reload = React.useCallback(() => {
-    fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter });
-  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter]);
+    fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter, adminCreatedFilter });
+  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter, adminCreatedFilter]);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter });
+      fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter, adminCreatedFilter });
     }, 500); // Debounce search
 
     return () => clearTimeout(timer);
     // ⚠️ testFilter PHẢI có trong deps: đây (không phải reload) mới là chỗ fetch khi
     // bộ lọc đổi. Thiếu nó thì chọn filter xong bảng đứng im, không lỗi, không log.
-  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter]);
+  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter, adminCreatedFilter]);
 
   const provinceFilterChoices = React.useMemo(() => provinceFilterOptions(provinceOptions), [provinceOptions]);
   const routeOptions = React.useMemo(() => legacyRouteFilterOptions(routes), [routes]);
@@ -822,6 +816,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
     (tripKind !== 'all' ? 1 : 0) +
     (testFilter !== 'ALL' ? 1 : 0) +
     (duplicateFilter !== 'ALL' ? 1 : 0) +
+    (!agentOnly && adminCreatedFilter !== 'ALL' ? 1 : 0) +
     (callBeforeFilter !== 'ALL' ? 1 : 0) +
     (selectedProvinceCode !== GEO_FILTER_ALL ? 1 : 0) +
     (selectedRouteId !== GEO_FILTER_ALL ? 1 : 0) +
@@ -949,6 +944,29 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                 <SelectItem value="only">Chỉ chuyến trùng</SelectItem>
               </SelectContent>
             </Select>
+            {/* Lọc chuyến tạo bởi Admin (`isAdminCreated`). Ẩn trên trang /agent-bookings
+                vì trang đó chỉ hiện đơn Đại lý đặt hộ. */}
+            {!agentOnly && (
+              <Select
+                value={adminCreatedFilter}
+                onValueChange={(val) => { setAdminCreatedFilter(val as AdminCreatedTripFilter | 'ALL'); setCurrentPage(1); }}
+              >
+                <SelectTrigger
+                  className={cn(
+                    'w-full xl:w-[185px]',
+                    adminCreatedFilter === 'only' &&
+                      'border-red-500 bg-red-50 text-red-700 font-semibold dark:border-red-500/80 dark:bg-red-950/40 dark:text-red-300',
+                  )}
+                >
+                  <SelectValue placeholder="Admin đặt" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Admin đặt: tất cả</SelectItem>
+                  <SelectItem value="only">Chỉ Admin đặt</SelectItem>
+                  <SelectItem value="exclude">Ẩn Admin đặt</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             {/* Lọc pha gọi TRƯỚC hoàn thành. Chỉ pha "trước" — dropdown "Gọi sau HT" cố ý
                 ở lại /crm-queue, bảng này lo chuyến đang chạy chứ không lo hậu mãi. */}
             <Select
