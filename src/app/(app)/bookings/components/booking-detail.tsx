@@ -21,10 +21,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 // [DISABLED 2026-07-09] adminAcceptBooking bỏ khỏi import — "admin ôm chuyến về operator" đã tắt (vỡ dòng tiền).
 import { getBookingDetails, /* adminAcceptBooking, */ recordBookingCustomerCall, getBookingCustomerCallHistory, getCustomerCallReasons, setBookingTestFlag, setBookingDuplicateFlag, sendBookingPassToZalo } from '@/lib/api';
-import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, getStatusBadge, isBookingAdminCreated, ProvincePairLine, TestTripBadge } from './booking-shared';
+import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, getStatusBadge, isBookingAdminCreated, ProvincePairLine, RoundTripBadge, RoundTripStageBadge, TestTripBadge } from './booking-shared';
 import { useProvinceOptions } from '@/hooks/use-province-options';
 import { provincePairLabel } from '@/lib/province-labels';
-import { buildDiscountRows, grossTransportPrice, subtractableDiscountTotal } from './price-breakdown-utils';
+import { buildDiscountRows, extractRoundTripBreakdown, grossTransportPrice, subtractableDiscountTotal } from './price-breakdown-utils';
 import { buildTripPassText } from './booking-pass-utils';
 import type {} from '@/lib/types';
 import { formatScheduleWindow } from './schedule-window';
@@ -58,10 +58,21 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
   const breakdown = booking.priceBreakdown;
   const earnings = booking.driverEarnings;
 
+  const roundTripBreakdown = extractRoundTripBreakdown(breakdown);
+
   // Surcharges EXCLUDES VAT — VAT lives on its own line below "Giá thực tế"
   // so the flow reads: base + surcharges → discounts → giá thực tế → VAT →
   // khách trả.
   const surcharges: Array<{ label: string; value: number }> = breakdown ? [
+    ...(Number(breakdown.waitingFee ?? 0) > 0
+      ? [{
+          label:
+            Number(breakdown.billableWaitMinutes ?? 0) > 0
+              ? `Phí chờ vượt miễn phí (${Math.round((Number(breakdown.billableWaitMinutes) / 60) * 10) / 10} giờ)`
+              : 'Phí chờ vượt miễn phí',
+          value: Number(breakdown.waitingFee ?? 0),
+        }]
+      : []),
     { label: 'Phụ phí kích thước', value: Number(breakdown.sizeSurcharge ?? 0) },
     { label: 'Phụ phí trọng lượng', value: Number(breakdown.weightSurcharge ?? 0) },
     { label: 'Phụ phí cuối tuần', value: Number(breakdown.weekendSurcharge ?? 0) },
@@ -267,7 +278,12 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
 
       {booking.distanceKm != null && (
         <div className="text-sm text-muted-foreground">
-          Khoảng cách: <span className="font-medium text-foreground">{Number(booking.distanceKm).toFixed(1)} km</span>
+          Khoảng cách:{' '}
+          <span className="font-medium text-foreground">
+            {booking.isRoundTrip
+              ? `${Number(booking.distanceKm).toFixed(1)} km / chiều (~${(Number(booking.distanceKm) * 2).toFixed(1)} km 2 chiều)`
+              : `${Number(booking.distanceKm).toFixed(1)} km`}
+          </span>
         </div>
       )}
 
@@ -344,21 +360,41 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
       {breakdown ? (
         <div className="space-y-1.5 text-sm">
           <div className="text-xs font-medium text-muted-foreground">Giá cước</div>
-          <div className="flex justify-between">
-            {/* Nhãn nói rõ đây là số GỘP khi có giảm ghế: chuyến 2 ghế tuyến
-                300k hiện 600.000 chứ không phải 300.000, không có chú thích thì
-                kế toán/CSKH dễ tưởng sai giá tuyến. */}
-            <span>
-              Giá vận chuyển
-              {Number(breakdown.seatDiscountAmount ?? 0) > 0 && (
-                <span className="text-muted-foreground"> (trước giảm ghế)</span>
-              )}
-            </span>
-            {/* GỘP (trước giảm ghế) để dòng "giảm theo số ghế" bên dưới có cái mà
-                trừ. Chuyến không phải CARPOOL thì seatDiscountAmount = 0 nên số này
-                bằng đúng transportPrice như cũ. */}
-            <span>{fmtVnd(grossTransportPrice(breakdown))}</span>
-          </div>
+          {roundTripBreakdown ? (
+            <>
+              <div className="flex justify-between">
+                <span>Cước chiều đi</span>
+                <span>{fmtVnd(roundTripBreakdown.outboundPrice)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>
+                  Cước chiều về
+                  {roundTripBreakdown.returnDiscountPercent > 0 && (
+                    <span className="text-teal-700 dark:text-teal-400">
+                      {' '}(giảm {roundTripBreakdown.returnDiscountPercent}%)
+                    </span>
+                  )}
+                </span>
+                <span>{fmtVnd(roundTripBreakdown.returnLegPrice)}</span>
+              </div>
+            </>
+          ) : (
+            <div className="flex justify-between">
+              {/* Nhãn nói rõ đây là số GỘP khi có giảm ghế: chuyến 2 ghế tuyến
+                  300k hiện 600.000 chứ không phải 300.000, không có chú thích thì
+                  kế toán/CSKH dễ tưởng sai giá tuyến. */}
+              <span>
+                Giá vận chuyển
+                {Number(breakdown.seatDiscountAmount ?? 0) > 0 && (
+                  <span className="text-muted-foreground"> (trước giảm ghế)</span>
+                )}
+              </span>
+              {/* GỘP (trước giảm ghế) để dòng "giảm theo số ghế" bên dưới có cái mà
+                  trừ. Chuyến không phải CARPOOL thì seatDiscountAmount = 0 nên số này
+                  bằng đúng transportPrice như cũ. */}
+              <span>{fmtVnd(grossTransportPrice(breakdown))}</span>
+            </div>
+          )}
           {surcharges.map(s => (
             <div key={s.label} className="flex justify-between">
               <span>{s.label}</span>
@@ -807,6 +843,10 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
                     {serviceTypeMap[booking.serviceType] ?? booking.serviceType}
                   </Badge>
                 )}
+                {booking.isRoundTrip && <RoundTripBadge />}
+                {booking.isRoundTrip && booking.roundTripStage && (
+                  <RoundTripStageBadge stage={booking.roundTripStage} />
+                )}
                 {booking.switchedToWholeCar && (
                   <Badge className="text-xs bg-amber-600 text-white hover:bg-amber-600">
                     🔁 Đã tự chuyển sang Bao xe
@@ -1055,6 +1095,44 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
                   `bookings-table.tsx` — git KHÔNG báo xung đột giữa hai chỗ đó, nên lấy
                   nguyên bên mình là làm mất thay đổi của main trong im lặng (đúng bẫy
                   §15.2 của spec CRM). */}
+              {booking.isRoundTrip && (
+                <Card className="p-3 space-y-1.5 border-teal-300 bg-teal-50/70 dark:border-teal-900/60 dark:bg-teal-950/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+                      Hành trình Bao xe 2 chiều (Khứ hồi)
+                    </div>
+                    {booking.roundTripStage && (
+                      <RoundTripStageBadge stage={booking.roundTripStage} />
+                    )}
+                  </div>
+                  <div className="text-sm space-y-1">
+                    {booking.returnScheduledTime && (
+                      <div>
+                        <span className="text-muted-foreground">Giờ đón chiều về:</span>{' '}
+                        <span className="font-mono font-semibold text-foreground">
+                          {formatVnDateTimeFull(booking.returnScheduledTime)}
+                          {booking.returnScheduledToTime
+                            ? ` – ${formatVnDateTime(booking.returnScheduledToTime)}`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+                    {booking.outboundCompletedAt && (
+                      <div className="text-xs text-muted-foreground">
+                        Đến điểm đến (bắt đầu chờ):{' '}
+                        <span className="font-mono text-foreground">{formatVnDateTimeFull(booking.outboundCompletedAt)}</span>
+                      </div>
+                    )}
+                    {booking.returnPickedUpAt && (
+                      <div className="text-xs text-muted-foreground">
+                        Đón khách chiều về:{' '}
+                        <span className="font-mono text-foreground">{formatVnDateTimeFull(booking.returnPickedUpAt)}</span>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              )}
+
               {scheduleWindow && (
                 <Card className="p-3 flex items-center gap-3 border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30">
                   <div className="h-9 w-9 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center">

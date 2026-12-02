@@ -31,6 +31,56 @@ export const DRIVER_COMPLETE_RADIUS_INVALID_MSG =
 const canonicalDigits = (v: string): string | null =>
   /^\d{1,15}$/.test(v) ? String(Number(v)) : null;
 
+const ROUND_TRIP_PREFIX = 'PRICING_ROUND_TRIP_';
+
+function validateRoundTripConfig(
+  key: string,
+  value: string,
+): { error: string | null; normalized: string } | null {
+  if (!key.startsWith(ROUND_TRIP_PREFIX)) return null;
+  const v = (value ?? '').trim();
+  switch (key) {
+    case 'PRICING_ROUND_TRIP_ENABLED':
+    case 'PRICING_ROUND_TRIP_SAME_DAY_ONLY':
+      return v === 'true' || v === 'false'
+        ? { error: null, normalized: v }
+        : { error: `${key} chỉ nhận đúng 'true' hoặc 'false' (chữ thường).`, normalized: v };
+    case 'PRICING_ROUND_TRIP_RETURN_DISCOUNT_PERCENT': {
+      const c = canonicalDigits(v);
+      if (c === null || Number(c) < 0 || Number(c) > 90) {
+        return { error: '% giảm giá chiều về phải là số nguyên từ 0 đến 90.', normalized: v };
+      }
+      return { error: null, normalized: c };
+    }
+    case 'PRICING_ROUND_TRIP_FREE_WAIT_HOURS': {
+      if (!/^\d+(\.\d{1,2})?$/.test(v)) {
+        return { error: 'Số giờ chờ miễn phí phải là số từ 0 đến 24 (tối đa 2 số lẻ, VD 1.5).', normalized: v };
+      }
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 24) {
+        return { error: 'Số giờ chờ miễn phí phải từ 0 đến 24 giờ.', normalized: v };
+      }
+      return { error: null, normalized: String(Math.round(n * 100) / 100) };
+    }
+    case 'PRICING_ROUND_TRIP_WAIT_FEE_PER_HOUR': {
+      const c = canonicalDigits(v);
+      if (c === null || Number(c) < 0 || Number(c) > 1_000_000) {
+        return { error: 'Phí chờ vượt miễn phí phải là số nguyên từ 0 đến 1.000.000 VNĐ/giờ.', normalized: v };
+      }
+      return { error: null, normalized: c };
+    }
+    case 'PRICING_ROUND_TRIP_MAX_HOURS': {
+      const c = canonicalDigits(v);
+      if (c === null || Number(c) < 1 || Number(c) > 72) {
+        return { error: 'Thời gian tối đa giữa 2 chiều phải là số nguyên từ 1 đến 72 giờ.', normalized: v };
+      }
+      return { error: null, normalized: c };
+    }
+    default:
+      return { error: 'Khoá PRICING_ROUND_TRIP_* không hợp lệ (sai tên cấu hình).', normalized: v };
+  }
+}
+
 export function formatCompleteRadiusHint(value: string): string | null {
   const c = canonicalDigits((value ?? '').trim());
   if (c === null) return null;
@@ -53,6 +103,8 @@ export function formatCompleteRadiusHint(value: string): string | null {
  * Key ngoài diện kiểm trả nguyên giá trị (giữ nguyên hành vi ~150 config khác).
  */
 export function normalizeConfigValue(key: string, value: string): string {
+  const rt = validateRoundTripConfig(key, value);
+  if (rt !== null) return rt.normalized;
   if (key === DRIVER_COMPLETE_RADIUS_KEY) {
     const trimmed = (value ?? '').trim();
     return canonicalDigits(trimmed) ?? trimmed;
@@ -69,6 +121,8 @@ export function normalizeConfigValue(key: string, value: string): string {
  * bản đồ mặc định cài sẵn.
  */
 export function validateConfigValue(key: string, value: string): string | null {
+  const rt = validateRoundTripConfig(key, value);
+  if (rt !== null) return rt.error;
   if (key === DRIVER_COMPLETE_RADIUS_KEY) {
     const c = canonicalDigits((value ?? '').trim());
     if (c === null || Number(c) > DRIVER_COMPLETE_RADIUS_MAX_M) {

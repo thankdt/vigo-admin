@@ -28,6 +28,9 @@ export type BookingDraft = {
   // 'YYYY-MM-DDTHH:mm' theo giờ máy — khớp <input type="datetime-local">.
   scheduledFrom: string;
   scheduledTo: string;
+  // Bao xe 2 chiều (chỉ áp cho RIDE). Optional để giữ tương thích draft cũ.
+  isRoundTrip?: boolean;
+  returnScheduledTime?: string;
   promotionId: number | null;
   // Thông tin xuất HĐ VAT của chuyến gốc (null khi chuyến gốc xuất dạng Khách lẻ).
   vatInfo: {
@@ -128,6 +131,8 @@ export function bookingToDraft(b: Booking): BookingDraft {
   const toMsRaw = parseIso(b.scheduledToTime);
   const isScheduled = fromMs != null;
   const toMs = fromMs == null ? null : (toMsRaw != null && toMsRaw > fromMs ? toMsRaw : fromMs + DEFAULT_WINDOW_MS);
+  const isRoundTrip = serviceType === 'RIDE' && b.isRoundTrip === true;
+  const returnMs = isRoundTrip ? parseIso(b.returnScheduledTime) : null;
 
   const rawVat = b.vatInfo && typeof b.vatInfo === 'object' ? b.vatInfo : null;
   const vatCompanyName = typeof rawVat?.companyName === 'string' ? rawVat.companyName.trim() : '';
@@ -161,6 +166,8 @@ export function bookingToDraft(b: Booking): BookingDraft {
     isScheduled,
     scheduledFrom: fromMs != null ? formatLocal(new Date(fromMs)) : '',
     scheduledTo: toMs != null ? formatLocal(new Date(toMs)) : '',
+    isRoundTrip,
+    returnScheduledTime: returnMs != null ? formatLocal(new Date(returnMs)) : '',
     promotionId: typeof b.promotionId === 'number' ? b.promotionId : null,
     vatInfo,
   };

@@ -119,4 +119,47 @@ describe('buildTripPassText', () => {
       expect(text).not.toContain('Hành trình');
     });
   });
+
+  describe('Bao xe 2 chiều (Khứ hồi)', () => {
+    it('hiển thị Bao xe 2 chiều (Khứ hồi), Giờ đón chiều về (1 mốc & khung giờ) và khoảng cách 2 chiều', () => {
+      const rtBooking: Booking = {
+        id: 'BK-RT-1',
+        customerId: 'cust-rt',
+        status: 'SCHEDULED',
+        pickupAddress: 'Cầu Giấy, Hà Nội',
+        dropoffAddress: 'TP Hải Phòng',
+        pickupProvinceCode: '01',
+        dropoffProvinceCode: '31',
+        distanceKm: 110.5,
+        price: 1500000,
+        finalPrice: 1500000,
+        requestedSeats: 4,
+        requestedVehicleType: 'CAR_4',
+        serviceType: 'RIDE',
+        scheduledTime: '2026-12-05T01:00:00.000Z', // 08:00 VN
+        isRoundTrip: true,
+        returnScheduledTime: '2026-12-05T08:00:00.000Z', // 15:00 VN
+        customer: {
+          id: 'cust-rt',
+          fullName: 'Khách 2 Chiều',
+          phone: '0909888777',
+        },
+        createdAt: '2026-12-04T01:00:00.000Z',
+      };
+
+      const text = buildTripPassText(rtBooking, { '31': 'Hải Phòng' });
+      expect(text).toContain('🚗 Loại xe: Xe 4 chỗ · Bao xe 2 chiều (Khứ hồi)');
+      expect(text).toContain('🔄 Giờ đón chiều về: 15:00 — 05/12/2026');
+      expect(text).toContain(
+        '🛣 Hành trình: Nội đô Hà Nội ⇄ Hải Phòng (110.5 km/chiều (~221.0 km 2 chiều))',
+      );
+
+      // Khung giờ chiều về
+      const textWin = buildTripPassText(
+        { ...rtBooking, returnScheduledToTime: '2026-12-05T09:30:00.000Z' },
+        { '31': 'Hải Phòng' },
+      );
+      expect(textWin).toContain('🔄 Giờ đón chiều về: 15:00 → 16:30 — 05/12/2026');
+    });
+  });
 });

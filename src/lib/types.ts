@@ -255,6 +255,7 @@ export type PriceBreakdown = {
   vatAmount: number;
   loyaltyDiscount: number;
   promotionDiscount: number;
+  promoGrossedUp?: boolean;
   // VAT-inclusive total before any discount — backend ships this so the
   // customer app can render a tidy strikethrough. Optional because legacy
   // bookings don't have it (admin breakdown doesn't render the strikethrough
@@ -264,6 +265,17 @@ export type PriceBreakdown = {
   // chuyến không phải CARPOOL không có field này (hoặc = 0).
   seatDiscountPercent?: number;
   seatDiscountAmount?: number;
+  // Bao xe 2 chiều (chỉ có mặt khi isRoundTrip = true)
+  isRoundTrip?: boolean;
+  outboundPrice?: number;
+  returnLegPrice?: number;
+  returnDiscountPercent?: number;
+  returnDiscountAmount?: number;
+  waitingFee?: number;
+  estimatedWaitMinutes?: number;
+  freeWaitMinutes?: number;
+  billableWaitMinutes?: number;
+  waitFeePerHour?: number;
   // Nguồn giá & quy tắc điều chỉnh khu vực (backend stamp lúc tạo chuyến)
   priceSource?: 'KM' | 'FLAT_DEFAULT' | 'FLAT_PROVINCE' | 'FLAT_WARD' | string | null;
   flatPriceId?: number | null;
@@ -385,6 +397,13 @@ export type Booking = {
   // scheduledTime mirrors scheduledFromTime so old clients read one instant.
   scheduledFromTime?: string | null;
   scheduledToTime?: string | null;
+  // Bao xe 2 chiều (Khứ hồi)
+  isRoundTrip?: boolean;
+  returnScheduledTime?: string | null;
+  returnScheduledToTime?: string | null;
+  roundTripStage?: 'OUTBOUND' | 'WAITING_RETURN' | 'RETURNING' | 'COMPLETED' | null;
+  outboundCompletedAt?: string | null;
+  returnPickedUpAt?: string | null;
   customer: {
     id: string;
     fullName: string;

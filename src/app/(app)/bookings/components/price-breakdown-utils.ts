@@ -66,3 +66,26 @@ export function buildDiscountRows(breakdown: PriceBreakdown | null | undefined):
   }
   return rows;
 }
+
+/**
+ * Tóm tắt cước Bao xe 2 chiều từ `priceBreakdown`. Trả `null` cho chuyến 1 chiều hoặc chuyến
+ * 2 chiều nhập giá tự cấu hình (không có `outboundPrice`). Lưu ý: `returnDiscountAmount` ĐÃ
+ * được trừ sẵn vào `returnLegPrice` / `transportPrice` — tuyệt đối không trừ thêm ở `subtractableDiscountTotal`.
+ */
+export function extractRoundTripBreakdown(breakdown: PriceBreakdown | null | undefined) {
+  if (!breakdown?.isRoundTrip) return null;
+  const outboundPrice = Number(breakdown.outboundPrice ?? 0);
+  const returnLegPrice = Number(breakdown.returnLegPrice ?? 0);
+  if (outboundPrice <= 0 && returnLegPrice <= 0) return null;
+  return {
+    outboundPrice,
+    returnLegPrice,
+    returnDiscountPercent: Number(breakdown.returnDiscountPercent ?? 0),
+    returnDiscountAmount: Number(breakdown.returnDiscountAmount ?? 0),
+    waitingFee: Number(breakdown.waitingFee ?? 0),
+    estimatedWaitMinutes: Number(breakdown.estimatedWaitMinutes ?? 0),
+    freeWaitMinutes: Number(breakdown.freeWaitMinutes ?? 0),
+    billableWaitMinutes: Number(breakdown.billableWaitMinutes ?? 0),
+    waitFeePerHour: Number(breakdown.waitFeePerHour ?? 0),
+  };
+}

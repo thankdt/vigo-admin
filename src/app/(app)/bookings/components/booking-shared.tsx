@@ -146,6 +146,43 @@ export function AdminCreatedBadge() {
   );
 }
 
+/** Nhãn chuyến Bao xe 2 chiều (Khứ hồi) dùng chung ở bảng chuyến & chi tiết chuyến. */
+export function RoundTripBadge() {
+  return (
+    <Badge
+      className="whitespace-nowrap border-teal-600 bg-teal-600 text-white hover:bg-teal-600 text-[10px] font-semibold px-1.5 py-0"
+      title="Chuyến Bao xe 2 chiều (1 tài xế chở chiều đi + chờ + chiều về)"
+    >
+      ⇄ 2 chiều
+    </Badge>
+  );
+}
+
+export const ROUND_TRIP_STAGE_LABEL: Record<string, string> = {
+  OUTBOUND: 'Đang chiều đi',
+  WAITING_RETURN: 'Đang chờ chiều về',
+  RETURNING: 'Đang chiều về',
+  COMPLETED: 'Hoàn thành 2 chiều',
+};
+
+export function RoundTripStageBadge({ stage }: { stage?: Booking['roundTripStage'] }) {
+  if (!stage) return null;
+  const label = ROUND_TRIP_STAGE_LABEL[stage] ?? stage;
+  const cls =
+    stage === 'WAITING_RETURN'
+      ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+      : stage === 'RETURNING'
+        ? 'border-indigo-400 bg-indigo-50 text-indigo-800 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
+        : stage === 'COMPLETED'
+          ? 'border-green-400 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-950/40 dark:text-green-300'
+          : 'border-sky-400 bg-sky-50 text-sky-800 dark:border-sky-700 dark:bg-sky-950/40 dark:text-sky-300';
+  return (
+    <Badge variant="outline" className={`whitespace-nowrap text-[10px] px-1.5 py-0 ${cls}`}>
+      {label}
+    </Badge>
+  );
+}
+
 /**
  * Nhãn "khách lần đầu" — chuyến này là chuyến ĐẦU TIÊN tài khoản khách đó từng đặt
  * (backend tính bằng cờ `isFirstBooking`, đếm mọi chuyến kể cả huỷ).

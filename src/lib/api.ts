@@ -977,6 +977,8 @@ export async function getBookings(params: {
   // Cờ "Admin đặt": 'only' = chỉ chuyến Admin tạo, 'exclude' = ẩn chuyến Admin tạo.
   // undefined = hiện cả hai (mặc định — an toàn khi backend chưa deploy).
   adminCreatedFilter?: AdminCreatedTripFilter;
+  // Cờ "Bao xe 2 chiều": 'only' = chỉ chuyến 2 chiều, 'exclude' = chỉ chuyến 1 chiều.
+  roundTripFilter?: 'only' | 'exclude';
 } = {}): Promise<{ data: Booking[]; total: number; page: number; limit: number; totalPages: number }> {
   const query = new URLSearchParams({
     page: params.page?.toString() || '1',
@@ -1007,6 +1009,7 @@ export async function getBookings(params: {
     ...(params.duplicateFilter && { duplicateFilter: params.duplicateFilter }),
     ...(params.cancelledState && { cancelledState: params.cancelledState }),
     ...(params.adminCreatedFilter && { adminCreatedFilter: params.adminCreatedFilter }),
+    ...(params.roundTripFilter && { roundTripFilter: params.roundTripFilter }),
   });
 
   const response = await fetchWithAuth(`/bookings/admin/list?${query.toString()}`);
@@ -1342,7 +1345,18 @@ export async function estimateTripPrice(body: {
   // Thời điểm đi (ISO) — quyết định phụ phí cuối tuần/lễ theo NGÀY ĐI, không phải
   // ngày đặt. Bỏ trống (đi ngay) → backend tính theo hiện tại.
   departureTime?: string;
-}): Promise<{ price: number; finalPrice: number; distanceKm?: number; discount?: number; priceBeforeDiscount?: number }> {
+  // Bao xe 2 chiều (chỉ áp cho RIDE).
+  isRoundTrip?: boolean;
+  returnScheduledTime?: string;
+  returnScheduledToTime?: string;
+}): Promise<{
+  price: number;
+  finalPrice: number;
+  distanceKm?: number;
+  discount?: number;
+  priceBeforeDiscount?: number;
+  breakdown?: Booking['priceBreakdown'];
+}> {
   const response = await fetchWithAuth('/pricing/calculate', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -1358,6 +1372,7 @@ export async function estimateTripPrice(body: {
     // thị giá gạch ngang chính xác (tránh tự cộng discount trước-thuế vào giá
     // sau-thuế gây lệch làm tròn).
     priceBeforeDiscount: data.breakdown?.priceBeforeDiscount,
+    breakdown: data.breakdown,
   };
 }
 
@@ -1387,6 +1402,10 @@ export async function createAdminBooking(data: {
   // omit (all three undefined) for an immediate trip.
   scheduledFromTime?: string;
   scheduledToTime?: string;
+  // Bao xe 2 chiều (RIDE only).
+  isRoundTrip?: boolean;
+  returnScheduledTime?: string;
+  returnScheduledToTime?: string;
   // Voucher áp cho chuyến (tuỳ chọn). BE tính giảm giá, lưu lên booking và đếm
   // lượt dùng ở compl() — dùng lại y luồng khách tự đặt.
   promotionId?: number;
@@ -1428,6 +1447,9 @@ export async function createAgentBooking(data: {
   scheduledTime?: string;
   scheduledFromTime?: string;
   scheduledToTime?: string;
+  isRoundTrip?: boolean;
+  returnScheduledTime?: string;
+  returnScheduledToTime?: string;
   promotionId?: number;
   /** Giá cước tự cấu hình (đã bao gồm thuế VAT, tối thiểu 150.000₫) */
   customPrice?: number;

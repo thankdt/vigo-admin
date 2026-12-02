@@ -49,7 +49,7 @@ import { getBookings, updateBookingStatus, getAvailableDrivers, reassignBooking,
 import { BookingDetail, CustomerCallBadge } from './booking-detail';
 import { MacroRuleBadge, MacroRuleQuickEditDialog } from './macro-rule-quick-edit-dialog';
 import { buildTripPassText } from './booking-pass-utils';
-import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge } from './booking-shared';
+import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, RoundTripBadge, RoundTripStageBadge, statusLabelMap, TestTripBadge } from './booking-shared';
 import { VoidBookingDialog } from './void-booking-dialog';
 import type { Route } from '@/lib/types';
 import {
@@ -134,6 +134,8 @@ type FetchArgs = {
    * Bắt buộc (không `?:`) vì cùng lý do với `testFilter`.
    */
   adminCreatedFilter: AdminCreatedTripFilter | 'ALL';
+  /** Lọc chuyến Bao xe 2 chiều (`isRoundTrip`). 'ALL' = hiện cả hai. */
+  roundTripFilter: 'only' | 'exclude' | 'ALL';
 };
 
 const tabKeys: TabKey[] = [
@@ -467,6 +469,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   // Lọc chuyến do Admin tạo (`isAdminCreated`): 'ALL' = tất cả, 'only' = chỉ Admin đặt,
   // 'exclude' = ẩn Admin đặt. Bỏ qua trên trang /agent-bookings (`agentOnly`).
   const [adminCreatedFilter, setAdminCreatedFilter] = React.useState<AdminCreatedTripFilter | 'ALL'>('ALL');
+  const [roundTripFilter, setRoundTripFilter] = React.useState<'only' | 'exclude' | 'ALL'>('ALL');
   const [routes, setRoutes] = React.useState<Route[]>([]);
   const { options: provinceOptions, names: provinceNames } = useProvinceOptions();
   const isCompactMenu = useIsMobile(1024);
@@ -495,7 +498,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   // const [isAccepting, setIsAccepting] = React.useState(false);
 
 
-  const fetchBookings = React.useCallback(async ({ tab, search, bookingId, page, limit, provinceFilter, routeFilter, sort, tripKind, dateFrom, dateTo, testFilter, address, callBefore, duplicateFilter, adminCreatedFilter }: FetchArgs) => {
+  const fetchBookings = React.useCallback(async ({ tab, search, bookingId, page, limit, provinceFilter, routeFilter, sort, tripKind, dateFrom, dateTo, testFilter, address, callBefore, duplicateFilter, adminCreatedFilter, roundTripFilter }: FetchArgs) => {
     setIsLoading(true);
     setError(null);
     try {
@@ -544,6 +547,8 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
       if (duplicateFilter !== 'ALL') params.duplicateFilter = duplicateFilter;
       // Chuyến Admin đặt: 'ALL' bỏ hẳn param (an toàn khi backend chưa deploy); không áp trên trang đại lý.
       if (!agentOnly && adminCreatedFilter !== 'ALL') params.adminCreatedFilter = adminCreatedFilter;
+      // Chuyến Bao xe 2 chiều: 'ALL' bỏ hẳn param.
+      if (roundTripFilter !== 'ALL') params.roundTripFilter = roundTripFilter;
 
       const response = await getBookings(params);
       setBookings(response.data);
@@ -570,18 +575,18 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   // "bộ lọc tự tắt", không lỗi, không log. eslint exhaustive-deps KHÔNG chặn được vì
   // next.config bật ignoreDuringBuilds.
   const reload = React.useCallback(() => {
-    fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter, adminCreatedFilter });
-  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter, adminCreatedFilter]);
+    fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter, adminCreatedFilter, roundTripFilter });
+  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter, adminCreatedFilter, roundTripFilter]);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter, adminCreatedFilter });
+      fetchBookings({ tab: activeTab, search: searchTerm, bookingId: bookingIdTerm, page: currentPage, limit: pageSize, provinceFilter: selectedProvinceCode, routeFilter: selectedRouteId, sort: sortConfig, tripKind, dateFrom, dateTo, testFilter, address: addressTerm, callBefore: callBeforeFilter, duplicateFilter, adminCreatedFilter, roundTripFilter });
     }, 500); // Debounce search
 
     return () => clearTimeout(timer);
     // ⚠️ testFilter PHẢI có trong deps: đây (không phải reload) mới là chỗ fetch khi
     // bộ lọc đổi. Thiếu nó thì chọn filter xong bảng đứng im, không lỗi, không log.
-  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter, adminCreatedFilter]);
+  }, [fetchBookings, activeTab, searchTerm, bookingIdTerm, currentPage, pageSize, selectedProvinceCode, selectedRouteId, sortConfig, tripKind, dateFrom, dateTo, testFilter, addressTerm, callBeforeFilter, duplicateFilter, adminCreatedFilter, roundTripFilter]);
 
   const provinceFilterChoices = React.useMemo(() => provinceFilterOptions(provinceOptions), [provinceOptions]);
   const routeOptions = React.useMemo(() => legacyRouteFilterOptions(routes), [routes]);
@@ -817,6 +822,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
     (testFilter !== 'ALL' ? 1 : 0) +
     (duplicateFilter !== 'ALL' ? 1 : 0) +
     (!agentOnly && adminCreatedFilter !== 'ALL' ? 1 : 0) +
+    (roundTripFilter !== 'ALL' ? 1 : 0) +
     (callBeforeFilter !== 'ALL' ? 1 : 0) +
     (selectedProvinceCode !== GEO_FILTER_ALL ? 1 : 0) +
     (selectedRouteId !== GEO_FILTER_ALL ? 1 : 0) +
@@ -967,6 +973,25 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                 </SelectContent>
               </Select>
             )}
+            <Select
+              value={roundTripFilter}
+              onValueChange={(val) => { setRoundTripFilter(val as 'only' | 'exclude' | 'ALL'); setCurrentPage(1); }}
+            >
+              <SelectTrigger
+                className={cn(
+                  'w-full xl:w-[175px]',
+                  roundTripFilter === 'only' &&
+                    'border-teal-500 bg-teal-50 text-teal-800 font-semibold dark:border-teal-600 dark:bg-teal-950/40 dark:text-teal-300',
+                )}
+              >
+                <SelectValue placeholder="Chuyến 2 chiều" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">2 chiều: tất cả</SelectItem>
+                <SelectItem value="only">Chỉ chuyến 2 chiều</SelectItem>
+                <SelectItem value="exclude">Chỉ chuyến 1 chiều</SelectItem>
+              </SelectContent>
+            </Select>
             {/* Lọc pha gọi TRƯỚC hoàn thành. Chỉ pha "trước" — dropdown "Gọi sau HT" cố ý
                 ở lại /crm-queue, bảng này lo chuyến đang chạy chứ không lo hậu mãi. */}
             <Select
@@ -1190,6 +1215,10 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                       <div className="flex flex-col">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {isBookingAdminCreated(booking) && <AdminCreatedBadge />}
+                          {booking.isRoundTrip && <RoundTripBadge />}
+                          {booking.isRoundTrip && booking.roundTripStage && (
+                            <RoundTripStageBadge stage={booking.roundTripStage} />
+                          )}
                           <span className='font-semibold'>{booking.senderInfo?.name || booking.customer?.fullName || 'N/A'}</span>
                         </div>
                         {/* Badge đi cùng SĐT, KHÔNG cùng tên: SĐT rộng gần như cố định (10 số)
