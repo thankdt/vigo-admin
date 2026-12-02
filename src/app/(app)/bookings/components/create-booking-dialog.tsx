@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Loader2, Plus, Phone, User, Users, MapPin, Car, Clock, Calculator, CheckCircle2, UserPlus, Search, X, Ticket, ArrowUpDown, Receipt, Route } from 'lucide-react';
+import { Loader2, Plus, Phone, User, Users, MapPin, Car, Clock, Calculator, CheckCircle2, UserPlus, Search, X, Ticket, ArrowUpDown, ArrowLeftRight, Receipt, Route } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { createAdminBooking, createAgentBooking, getAvailableDrivers, lookupCustomerByPhone, estimateTripPrice, getVouchers } from '@/lib/api';
-import type { Driver, Promotion } from '@/lib/types';
+import type { Booking, Driver, Promotion } from '@/lib/types';
 import { isValidVnPhoneOrEmpty, normalizeVnPhone, sameVnPhone } from '@/lib/phone';
 import { getImageUrl } from '@/lib/utils';
 import { cn } from '@/lib/utils';
@@ -115,6 +115,9 @@ export function CreateBookingDialog({
   const hasCoords = (p: AddressData | null) => !!p && !(p.lat === 0 && p.long === 0);
   const [serviceType, setServiceType] = React.useState<'RIDE' | 'DELIVERY' | 'CARPOOL'>('CARPOOL');
   const [vehicleType, setVehicleType] = React.useState<'CAR_4' | 'CAR_7'>('CAR_4');
+  // Bao xe 2 chiều (chỉ áp cho serviceType === 'RIDE').
+  const [isRoundTrip, setIsRoundTrip] = React.useState(false);
+  const [returnScheduledTime, setReturnScheduledTime] = React.useState('');
   const [note, setNote] = React.useState('');
   // Co-passengers (khách đi cùng) — passenger #2 onward. Passenger #1 is the
   // booking customer captured above from the phone lookup (customerName), so we
@@ -154,6 +157,7 @@ export function CreateBookingDialog({
   // is the VAT-inclusive price before any discount (for the strikethrough).
   const [priceEstimate, setPriceEstimate] = React.useState<number | null>(null);
   const [estimateOriginal, setEstimateOriginal] = React.useState<number | null>(null);
+  const [estimateBreakdown, setEstimateBreakdown] = React.useState<Booking['priceBreakdown']>(null);
   const [distanceKm, setDistanceKm] = React.useState<number | null>(null);
   const [estimateFailed, setEstimateFailed] = React.useState(false);
   const [estimating, setEstimating] = React.useState(false);
@@ -203,6 +207,7 @@ export function CreateBookingDialog({
   const clearEstimate = (opts?: { keepDistance?: boolean }) => {
     setPriceEstimate(null);
     setEstimateOriginal(null);
+    setEstimateBreakdown(null);
     setEstimateFailed(false);
     if (!opts?.keepDistance) setDistanceKm(null);
   };
@@ -260,11 +265,18 @@ export function CreateBookingDialog({
         // Chuyến đặt lịch → tính phụ phí theo NGÀY ĐI (đầu khung giờ), không phải
         // ngày đặt. Đi ngay → bỏ trống, backend dùng hiện tại.
         departureTime: isScheduled && scheduledFrom ? toIso(scheduledFrom) : undefined,
+        ...(serviceType === 'RIDE' && isRoundTrip
+          ? {
+              isRoundTrip: true,
+              returnScheduledTime: returnScheduledTime ? toIso(returnScheduledTime) : undefined,
+            }
+          : {}),
       });
       if (seq !== estimateSeqRef.current) return;
       const final = res.finalPrice ?? res.price;
       setPriceEstimate(final);
       setEstimateOriginal(res.priceBeforeDiscount ?? final);
+      setEstimateBreakdown(res.breakdown ?? null);
       const km =
         typeof res.distanceKm === 'number' && Number.isFinite(res.distanceKm) && res.distanceKm > 0
           ? res.distanceKm
@@ -298,7 +310,7 @@ export function CreateBookingDialog({
     const t = setTimeout(() => { handleEstimate(true); }, 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, pickup, dropoff, serviceType, vehicleType, totalPassengers, selectedPromotionId, isScheduled, scheduledFrom]);
+  }, [open, pickup, dropoff, serviceType, vehicleType, totalPassengers, selectedPromotionId, isScheduled, scheduledFrom, isRoundTrip, returnScheduledTime]);
 
   // Driver selection
   const [drivers, setDrivers] = React.useState<Driver[]>([]);
@@ -413,6 +425,8 @@ export function CreateBookingDialog({
     setDropoff(null);
     setServiceType('CARPOOL');
     setVehicleType('CAR_4');
+    setIsRoundTrip(false);
+    setReturnScheduledTime('');
     setCoPassengers([]);
     setCompanionPhone('');
     estimateSeqRef.current += 1;
@@ -463,6 +477,8 @@ export function CreateBookingDialog({
     setDropoff(initial.dropoff);
     setServiceType(initial.serviceType);
     setVehicleType(initial.vehicleType);
+    setIsRoundTrip(initial.serviceType === 'RIDE' && initial.isRoundTrip === true);
+    setReturnScheduledTime(initial.serviceType === 'RIDE' && initial.isRoundTrip ? (initial.returnScheduledTime ?? '') : '');
     setCoPassengers(initial.coPassengers);
     setCompanionPhone(initial.companionPhone);
     setNote(initial.note);
@@ -616,6 +632,44 @@ export function CreateBookingDialog({
       scheduledToIso = toIso(scheduledTo);
     }
 
+    // Bao xe 2 chiều: bắt buộc chọn giờ đón chiều về sau giờ chiều đi.
+    let returnScheduledIso: string | undefined;
+    if (serviceType === 'RIDE' && isRoundTrip) {
+      if (!returnScheduledTime) {
+        toast({
+          variant: 'destructive',
+          title: 'Thiếu giờ đón chiều về',
+          description: 'Vui lòng chọn giờ đón chiều về cho chuyến Bao xe 2 chiều.',
+        });
+        return;
+      }
+      const outBase = scheduledFromIso ? new Date(scheduledFromIso) : new Date();
+      const outWindowEnd = scheduledToIso ? new Date(scheduledToIso) : null;
+      const retDate = new Date(returnScheduledTime);
+      if (Number.isNaN(retDate.getTime()) || retDate.getTime() <= outBase.getTime()) {
+        toast({
+          variant: 'destructive',
+          title: 'Giờ đón chiều về không hợp lệ',
+          description: 'Giờ đón chiều về phải sau thời điểm khởi hành chiều đi.',
+        });
+        return;
+      }
+      if (
+        outWindowEnd &&
+        !Number.isNaN(outWindowEnd.getTime()) &&
+        outWindowEnd.getTime() > outBase.getTime() &&
+        retDate.getTime() <= outWindowEnd.getTime()
+      ) {
+        toast({
+          variant: 'destructive',
+          title: 'Giờ đón chiều về không hợp lệ',
+          description: 'Giờ đón chiều về phải sau thời điểm kết thúc khung đón chiều đi.',
+        });
+        return;
+      }
+      returnScheduledIso = toIso(returnScheduledTime);
+    }
+
     // Giá cước tự cấu hình (nếu bật, tối thiểu 150.000₫, đã bao gồm thuế)
     let customPriceToSend: number | undefined = undefined;
     if (isCustomPrice) {
@@ -704,6 +758,12 @@ export function CreateBookingDialog({
         scheduledTime: scheduledFromIso,
         scheduledFromTime: scheduledFromIso,
         scheduledToTime: scheduledToIso,
+        ...(serviceType === 'RIDE' && isRoundTrip
+          ? {
+              isRoundTrip: true,
+              returnScheduledTime: returnScheduledIso,
+            }
+          : {}),
         promotionId: selectedPromotionId ?? undefined,
         customPrice: customPriceToSend,
         vatInfo: needVat
@@ -991,7 +1051,17 @@ export function CreateBookingDialog({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Loại dịch vụ</Label>
-              <Select value={serviceType} onValueChange={(v) => { setServiceType(v as any); clearEstimate({ keepDistance: true }); }}>
+              <Select
+                value={serviceType}
+                onValueChange={(v) => {
+                  setServiceType(v as any);
+                  if (v !== 'RIDE') {
+                    setIsRoundTrip(false);
+                    setReturnScheduledTime('');
+                  }
+                  clearEstimate({ keepDistance: true });
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -1034,6 +1104,69 @@ export function CreateBookingDialog({
             <div className="space-y-1.5">
               <Label htmlFor="cb-note">Ghi chú</Label>
               <Textarea id="cb-note" placeholder="VD: Khách VIP, hành lý cồng kềnh..." value={note} onChange={(e) => setNote(e.target.value)} rows={1} className="min-h-[36px] resize-none" />
+            </div>
+          )}
+
+          {/* Bao xe 2 chiều (chỉ áp dụng khi Loại dịch vụ = Bao xe / RIDE) */}
+          {serviceType === 'RIDE' && (
+            <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50/50 p-3 dark:border-teal-900 dark:bg-teal-950/20">
+              <div className="flex items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <Label htmlFor="cb-round-trip-toggle" className="flex items-center gap-2 text-sm font-semibold text-teal-900 dark:text-teal-200 cursor-pointer">
+                    <ArrowLeftRight className="h-4 w-4 text-teal-600" />
+                    Bao xe 2 chiều (Khứ hồi)
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    1 tài xế chở cả chiều đi + chờ tại điểm đến + chiều về (giảm % chiều về theo cấu hình, tính phí chờ nếu vượt miễn phí).
+                  </p>
+                </div>
+                <Switch
+                  id="cb-round-trip-toggle"
+                  checked={isRoundTrip}
+                  onCheckedChange={(checked) => {
+                    setIsRoundTrip(checked);
+                    if (checked && !returnScheduledTime) {
+                      const base = isScheduled && scheduledFrom ? new Date(scheduledFrom) : new Date();
+                      const defRet = new Date(base.getTime() + 4 * 60 * 60_000);
+                      setReturnScheduledTime(formatLocal(defRet));
+                    }
+                    clearEstimate({ keepDistance: true });
+                  }}
+                />
+              </div>
+
+              {isRoundTrip && (
+                <div className="space-y-2 border-t border-teal-200/70 pt-2.5 dark:border-teal-900/70">
+                  <div className="space-y-1">
+                    <Label htmlFor="cb-return-time" className="text-xs font-medium">
+                      Giờ đón chiều về <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="cb-return-time"
+                      type="datetime-local"
+                      min={isScheduled && scheduledTo ? scheduledTo : isScheduled && scheduledFrom ? scheduledFrom : minScheduledAt}
+                      value={returnScheduledTime}
+                      onChange={(e) => setReturnScheduledTime(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] text-muted-foreground mr-1">Chọn nhanh sau chiều đi:</span>
+                    {[2, 4, 6, 8, 12].map((hrs) => (
+                      <button
+                        key={hrs}
+                        type="button"
+                        onClick={() => {
+                          const base = isScheduled && scheduledFrom ? new Date(scheduledFrom) : new Date();
+                          setReturnScheduledTime(formatLocal(new Date(base.getTime() + hrs * 60 * 60_000)));
+                        }}
+                        className="text-xs px-2 py-0.5 rounded border border-teal-300 bg-white hover:bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200"
+                      >
+                        +{hrs} giờ
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1198,6 +1331,22 @@ export function CreateBookingDialog({
                   <div className="text-xs text-muted-foreground line-through">{fmtVnd(estimateOriginal!)} đ</div>
                 )}
                 <div className="text-lg font-bold text-primary">{fmtVnd(priceEstimate)} đ</div>
+                {estimateBreakdown?.isRoundTrip && Number(estimateBreakdown.outboundPrice ?? 0) > 0 && (
+                  <div className="mt-1 space-y-0.5 rounded bg-teal-50/80 px-2 py-1.5 text-xs text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+                    <div>
+                      Chiều đi: <strong>{fmtVnd(estimateBreakdown.outboundPrice!)} đ</strong> · Chiều về
+                      {Number(estimateBreakdown.returnDiscountPercent ?? 0) > 0
+                        ? ` (-${estimateBreakdown.returnDiscountPercent}%)`
+                        : ''}
+                      : <strong>{fmtVnd(Number(estimateBreakdown.returnLegPrice ?? 0))} đ</strong>
+                    </div>
+                    {Number(estimateBreakdown.waitingFee ?? 0) > 0 && (
+                      <div>
+                        Phí chờ vượt miễn phí: <strong>+{fmtVnd(Number(estimateBreakdown.waitingFee))} đ</strong>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {estimateSavings > 0 ? (
                   <div className="text-xs font-medium text-green-600 dark:text-green-400">Đã giảm {fmtVnd(estimateSavings)} đ</div>
                 ) : selectedPromotionId != null ? (

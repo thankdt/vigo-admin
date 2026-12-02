@@ -31,6 +31,8 @@ export function buildTripPassText(booking: Booking, provinceNames: ProvinceNameM
   const pickup = getAddressText(booking.pickupAddress);
   const dropoff = getAddressText(booking.dropoffAddress);
 
+  const isRoundTrip = Boolean(booking.isRoundTrip);
+
   // Hẹn giờ đi là giờ nào ngày nào
   const scheduleWindow = formatScheduleWindow(
     booking.scheduledFromTime ?? booking.scheduledTime,
@@ -43,12 +45,29 @@ export function buildTripPassText(booking: Booking, provinceNames: ProvinceNameM
     timeText = formatVnDateTime(booking.scheduledTime);
   }
 
+  // Giờ đón chiều về (chuyến Bao xe 2 chiều)
+  const returnWindow = isRoundTrip
+    ? formatScheduleWindow(booking.returnScheduledTime, booking.returnScheduledToTime)
+    : null;
+  const returnTimeLine = returnWindow
+    ? `🔄 Giờ đón chiều về: ${returnWindow}`
+    : isRoundTrip && booking.returnScheduledTime
+      ? `🔄 Giờ đón chiều về: ${formatVnDateTime(booking.returnScheduledTime)}`
+      : null;
+
   // Khoảng cách & hành trình. Cặp tỉnh là trục chính (bỏ tuyến 10/2026); tên tuyến chỉ còn cho
   // chuyến LỊCH SỬ chưa có mã tỉnh.
-  const distanceKm = booking.distanceKm != null ? `${Number(booking.distanceKm).toFixed(1)} km` : null;
+  const distanceKm =
+    booking.distanceKm != null
+      ? isRoundTrip
+        ? `${Number(booking.distanceKm).toFixed(1)} km/chiều (~${(Number(booking.distanceKm) * 2).toFixed(1)} km 2 chiều)`
+        : `${Number(booking.distanceKm).toFixed(1)} km`
+      : null;
   const provincePair = provincePairLabel(booking.pickupProvinceCode, booking.dropoffProvinceCode, provinceNames);
-  const journey = provincePair
-    ? `🛣 Hành trình: ${provincePair}`
+  const formattedPair =
+    provincePair && isRoundTrip ? provincePair.replace('→', '⇄') : provincePair;
+  const journey = formattedPair
+    ? `🛣 Hành trình: ${formattedPair}`
     : booking.route?.name
       ? `🛣 Tuyến đường: ${booking.route.name}`
       : null;
@@ -63,10 +82,14 @@ export function buildTripPassText(booking: Booking, provinceNames: ProvinceNameM
 
   // Xe mấy chỗ & Loại dịch vụ
   const vType = booking.requestedVehicleType ? (PASS_VEHICLE_TYPE_MAP[booking.requestedVehicleType] ?? booking.requestedVehicleType) : null;
-  const sType = booking.serviceType ? (PASS_SERVICE_TYPE_MAP[booking.serviceType] ?? booking.serviceType) : null;
+  const sType = isRoundTrip
+    ? 'Bao xe 2 chiều (Khứ hồi)'
+    : booking.serviceType
+      ? (PASS_SERVICE_TYPE_MAP[booking.serviceType] ?? booking.serviceType)
+      : null;
   let vehicleInfo = 'Xe 4/7 chỗ';
   if (vType && sType) {
-    vehicleInfo = `${vType} (${sType})`;
+    vehicleInfo = isRoundTrip ? `${vType} · ${sType}` : `${vType} (${sType})`;
   } else if (vType) {
     vehicleInfo = vType;
   } else if (sType) {
@@ -84,6 +107,7 @@ export function buildTripPassText(booking: Booking, provinceNames: ProvinceNameM
     `💰 Cước phí: ${priceText}`,
     `👥 Số khách: ${seatsText}`,
     `⏰ Thời gian: ${timeText}`,
+    returnTimeLine,
     `📍 Điểm đón: ${pickup}`,
     `📍 Điểm trả: ${dropoff}`,
     routeLine,
