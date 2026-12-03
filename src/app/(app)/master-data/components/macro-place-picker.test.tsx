@@ -688,7 +688,7 @@ describe('MacroPlacePicker + useMacroPlaceIndex thật', () => {
     expect(screen.queryByTestId('place-picker-wards-error-Điểm đón')).not.toBeInTheDocument();
   });
 
-  it('gõ tên tỉnh cũ («Hà Nam», «ha nam cu», «binh duong cu») gợi ý Cả tỉnh mới (không tự tô Enter) lẫn «Tìm theo chữ» (gồm tên huyện/tỉnh cũ)', async () => {
+  it('gõ tên tỉnh cũ («Hà Nam», «ha nam cu», «binh duong cu») gợi ý Tỉnh cũ (có cấu trúc) + Cả tỉnh mới (không tự tô Enter) lẫn «Tìm theo chữ»', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
@@ -699,12 +699,30 @@ describe('MacroPlacePicker + useMacroPlaceIndex thật', () => {
       />,
     );
     await user.type(input(), 'Hà Nam');
-    expect(optionNames()).toEqual(['Cả tỉnh Ninh Bình', textRow('Hà Nam')]);
+    expect(optionNames()).toEqual([
+      'Tỉnh Hà Nam (cũ · 1 xã), sáp nhập vào Ninh Bình',
+      'Cả tỉnh Ninh Bình',
+      textRow('Hà Nam'),
+    ]);
     expect(highlighted()).toEqual([]);
 
-    await user.clear(input());
+    await user.click(screen.getByRole('option', { name: /^Tỉnh Hà Nam \(cũ/ }));
+    expect(onChange).toHaveBeenCalledWith({
+      kind: 'legacy_province',
+      code: '35',
+      label: 'Tỉnh Hà Nam (cũ · 1 xã)',
+      newProvinceCode: '37',
+      newProvinceName: 'Ninh Bình',
+      wardCount: 1,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Bỏ Điểm đón' }));
     await user.type(input(), 'ha nam cu');
-    expect(optionNames()).toEqual(['Cả tỉnh Ninh Bình', textRow('ha nam cu')]);
+    expect(optionNames()).toEqual([
+      'Tỉnh Hà Nam (cũ · 1 xã), sáp nhập vào Ninh Bình',
+      'Cả tỉnh Ninh Bình',
+      textRow('ha nam cu'),
+    ]);
     expect(highlighted()).toEqual([]);
 
     await user.clear(input());
@@ -722,7 +740,7 @@ describe('MacroPlacePicker + useMacroPlaceIndex thật', () => {
     });
   });
 
-  it('gõ "bắc từ liêm" / "cổ nhuế 1" hiện Quận Bắc Từ Liêm cũ + phường thuộc quận, KHÔNG gắn input title tooltip che gợi ý', async () => {
+  it('gõ "bắc từ liêm" / "cổ nhuế 1" hiện Quận Bắc Từ Liêm cũ + phường thuộc quận, chọn quận cũ phát bộ lọc có cấu trúc (legacy_district)', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
@@ -730,6 +748,7 @@ describe('MacroPlacePicker + useMacroPlaceIndex thật', () => {
         provinces={[{ code: '01', name: 'Hà Nội' }]}
         wards={[
           { code: '00091', name: 'Phú Thượng', provinceCode: '01' },
+          { code: '00160', name: 'Nghĩa Đô', provinceCode: '01' },
           { code: '00611', name: 'Xuân Đỉnh', provinceCode: '01' },
         ]}
         onChange={onChange}
@@ -742,6 +761,15 @@ describe('MacroPlacePicker + useMacroPlaceIndex thật', () => {
     expect(screen.getByRole('option', { name: /Xuân Đỉnh/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('option', { name: /^Quận Bắc Từ Liêm,/ }));
-    expect(onChange).toHaveBeenCalledWith({ kind: 'text', text: 'Quận Bắc Từ Liêm' });
+    expect(onChange).toHaveBeenCalledWith({
+      kind: 'legacy_district',
+      code: '021',
+      label: 'Quận Bắc Từ Liêm (Hà Nội · cũ)',
+      newProvinceCode: '01',
+      newProvinceName: 'Hà Nội',
+      oldProvinceName: '',
+      coreWardCodes: ['00091', '00611'],
+      sliverWards: [{ code: '00160', name: 'Nghĩa Đô' }],
+    });
   });
 });
