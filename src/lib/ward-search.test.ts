@@ -206,10 +206,13 @@ describe('searchTargets — tự chọn CHỈ khi thắng rõ (confident)', () =
     expect(top('Điềm Thụy')[0]).toBe('Điềm Thuỵ · Thái Nguyên');
     expect(search('Điềm Thụy').confident).toBe(true);
     expect(search('Điềm Thuỵ').confident).toBe(true);
-    // «Hóa Bình» (dấu sắc) là xã KHÁC: gõ «Hoà»/«Hòa» (dấu huyền, chỗ đặt khác nhau) phải ra «Hòa Bình», chọn được.
+    // «Hóa Bình» (dấu sắc) là xã KHÁC: gõ «Hoà»/«Hòa» (dấu huyền, chỗ đặt khác nhau) đều ra «Hòa Bình» đầu tiên;
+    // riêng «Hoà Bình» trùng tên tỉnh cũ Hoà Bình (sáp nhập vào Phú Thọ) nên chỉ tự chọn khi kèm tên tỉnh/tiền tố xã.
     expect(top('Hoà Bình')[0]).toBe('Hòa Bình · Hà Nội');
-    expect(search('Hoà Bình').confident).toBe(true);
-    expect(search('Hòa Bình').confident).toBe(true);
+    expect(top('Hòa Bình')[0]).toBe('Hòa Bình · Hà Nội');
+    expect(search('Hoà Bình').confident).toBe(false);
+    expect(search('Hoà Bình Hà Nội').confident).toBe(true);
+    expect(search('Hòa Bình Hà Nội').confident).toBe(true);
     expect(top('Hóa Bình')[0]).toBe('Hóa Bình · Hà Nội');
   });
 
@@ -783,16 +786,18 @@ describe('searchTargets — tìm theo tên tỉnh CŨ trước sáp nhập 07/20
     expect(ward.confident).toBe(true);
   });
 
-  it('«vũng tàu» / «Hải Dương» vừa khớp xã cùng tên (ưu tiên đầu, confident=true) vừa hiện tỉnh mới bên dưới', () => {
+  it('«vũng tàu» / «Hải Dương» trùng tên tỉnh cũ ⇒ KHÔNG tự chọn xã đơn lẻ ở WardQuickAdd; ghi rõ «Phường …» thì tự chọn được', () => {
     const r = searchTargets(mergedIdx, 'vũng tàu');
     expect(r.results.map((x) => x.title)).toEqual(['Phường Vũng Tàu', 'Cả tỉnh Hồ Chí Minh']);
-    expect(r.confident).toBe(true);
+    expect(r.confident).toBe(false);
+    expect(searchTargets(mergedIdx, 'Phường Vũng Tàu').confident).toBe(true);
     expect(searchTargets(mergedIdx, 'tỉnh Vũng Tàu').results.map((x) => x.title)).toEqual(['Cả tỉnh Hồ Chí Minh']);
     expect(searchTargets(mergedIdx, 'tỉnh Vũng Tàu').confident).toBe(false);
 
     const hd = searchTargets(mergedIdx, 'Hải Dương');
     expect(hd.results.map((x) => x.title)).toEqual(['Phường Hải Dương', 'Cả tỉnh Hải Phòng']);
-    expect(hd.confident).toBe(true);
+    expect(hd.confident).toBe(false);
+    expect(searchTargets(mergedIdx, 'Phường Hải Dương').confident).toBe(true);
   });
 
   it('ghép tên xã + tên tỉnh CŨ («phủ lý hà nam», «tứ kỳ hải dương», «dĩ an bình dương», «phủ lý hà nam cũ») thu hẹp đúng xã và tự chọn được', () => {

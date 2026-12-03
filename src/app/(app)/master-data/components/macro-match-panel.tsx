@@ -119,6 +119,12 @@ export function MacroMatchPanel({
           dụng.
         </p>
       )}
+      {availability === 'LEGACY_AREA' && (
+        <p className="text-slate-600">
+          Bạn đang chọn theo quận/huyện cũ hoặc tỉnh cũ (gồm nhiều phường/xã mới) — chọn một phường/xã cụ thể ở gợi ý để
+          xem quy tắc đang áp dụng.
+        </p>
+      )}
       {availability === 'PROVINCE_ONLY' && (
         <p className="text-amber-700">
           Bạn chọn cả tỉnh nên quy tắc cấp xã không được xét — chọn xã/phường để biết chính xác.

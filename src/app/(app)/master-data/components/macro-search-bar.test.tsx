@@ -286,3 +286,43 @@ describe('MacroSearchBar — bố cục màn hẹp', () => {
     }
   });
 });
+
+describe('MacroSearchBar — quận/huyện cũ có xã giáp ranh & tỉnh cũ (Cách A)', () => {
+  it('chọn quận cũ có xã giáp ranh bật ô «gồm cấp tỉnh» và hiện công tắc «Gồm cả N xã giáp ranh (…)»; bỏ quận cũ tự tắt lại', async () => {
+    const user = setup();
+    const onChange = vi.fn();
+    render(
+      <Harness
+        initial={{
+          ...EMPTY_FILTERS,
+          origin: {
+            kind: 'legacy_district',
+            code: '009',
+            label: 'Quận Thanh Xuân (Hà Nội · cũ)',
+            newProvinceCode: '01',
+            newProvinceName: 'Hà Nội',
+            coreWardCodes: ['00352', '00364', '00367'],
+            sliverWards: [
+              { code: '00175', name: 'Yên Hoà' },
+              { code: '00322', name: 'Tương Mai' },
+            ],
+          },
+        }}
+        onChange={onChange}
+      />,
+    );
+
+    expect(cover()).toBeEnabled();
+    const overlapBox = screen.getByRole('checkbox', { name: 'Gồm cả 2 xã giáp ranh (Yên Hoà, Tương Mai)' });
+    expect(overlapBox).not.toBeChecked();
+
+    await user.click(overlapBox);
+    expect(last(onChange).includeBoundaryOverlap).toBe(true);
+    expect(overlapBox).toBeChecked();
+
+    // Bỏ quận cũ ⇒ công tắc giáp ranh biến mất và tự tắt includeBoundaryOverlap.
+    await user.click(screen.getByRole('button', { name: 'Bỏ Điểm đón' }));
+    expect(last(onChange).includeBoundaryOverlap).toBe(false);
+    expect(screen.queryByTestId('macro-search-boundary-overlap')).not.toBeInTheDocument();
+  });
+});

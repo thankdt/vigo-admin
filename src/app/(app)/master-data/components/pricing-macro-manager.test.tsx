@@ -252,13 +252,17 @@ describe('PricingMacroManager — danh sách', () => {
   });
 
   it('hộp xác nhận xoá liệt kê "Đón → Trả" từng quy tắc đã chọn xuyên trang và báo dòng không ở trang đang xem (vẫn bị xoá)', async () => {
-    const { user } = await setup();
+    getRules.mockImplementation(async (p?: { page?: number }) =>
+      p?.page === 2 ? pageOf([CANONICAL], 51, 2) : pageOf([ONE_WAY, TWO_WAY], 51, 1),
+    );
+    const user = userEvent.setup();
+    render(<PricingMacroManager />);
+    await screen.findByTestId('rule-row-1');
     await user.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #1\b/ }));
     await user.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #2\b/ }));
 
-    // sang kết quả tìm khác: hai dòng đã chọn không còn ở trang đang xem, chọn thêm dòng đang hiện
-    noteListReturns(() => pageOf([CANONICAL], 1));
-    await user.type(qBox(), 'api');
+    // chuyển sang trang 2 (cùng bộ lọc): hai dòng đã chọn không còn ở trang đang xem, chọn thêm dòng đang hiện
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
     await waitForResult({ shown: [3], gone: [1, 2] });
     await user.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #3\b/ }));
     expect(screen.getByRole('button', { name: 'Xoá đã chọn (3)' })).toBeInTheDocument();
@@ -431,7 +435,12 @@ describe('PricingMacroManager — danh sách', () => {
   }, 60_000);
 
   it('tắt hàng loạt: hiện "Tắt đã chọn (N)", xác nhận liệt kê quy tắc + báo ẩn, gọi API theo lô ≤ 500, báo kết quả và bỏ chọn', async () => {
-    const { user } = await setup();
+    getRules.mockImplementation(async (p?: { page?: number }) =>
+      p?.page === 2 ? pageOf([CANONICAL], 51, 2) : pageOf([ONE_WAY, TWO_WAY], 51, 1),
+    );
+    const user = userEvent.setup();
+    render(<PricingMacroManager />);
+    await screen.findByTestId('rule-row-1');
     expect(screen.queryByRole('button', { name: /Tắt đã chọn/ })).not.toBeInTheDocument();
 
     bulkDisable.mockResolvedValue({ disabled: [1], alreadyInactive: [2], missing: [3] });
@@ -439,9 +448,8 @@ describe('PricingMacroManager — danh sách', () => {
     await user.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #1\b/ }));
     await user.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #2\b/ }));
 
-    // lọc sang dòng #3 để #1, #2 thành ngoài trang đang xem
-    noteListReturns(() => pageOf([CANONICAL], 1));
-    await user.type(qBox(), 'api');
+    // sang trang 2 (cùng bộ lọc) để #1, #2 thành ngoài trang đang xem
+    await user.click(screen.getByRole('button', { name: 'Trang sau' }));
     await waitForResult({ shown: [3], gone: [1, 2] });
     await user.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #3\b/ }));
 
@@ -1908,21 +1916,66 @@ describe('PricingMacroManager — thanh «Tìm quy tắc» (thay ô AI)', () => 
     expect(searchRules).not.toHaveBeenCalled();
   });
 
-  it('vùng chọn được GIỮ khi đổi bộ lọc (xoá hàng loạt gồm cả dòng của danh sách trước)', async () => {
+  it('vùng chọn tự XOÁ khi đổi bộ lọc (tránh sửa/xoá nhầm quy tắc của bộ lọc hoặc quận trước)', async () => {
     searchRules.mockResolvedValue(pageOf([rule({ id: 9 })], 1));
-    bulkDelete.mockResolvedValue({ deleted: [1, 9], missing: [] });
+    bulkDelete.mockResolvedValue({ deleted: [9], missing: [] });
     const u = await renderManager();
     await u.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #1\b/ }));
+    expect(screen.getByRole('button', { name: 'Xoá đã chọn (1)' })).toBeInTheDocument();
+
     await choose(u, 'Dịch vụ', 'Bao xe');
     await screen.findByTestId('rule-row-9');
     expect(screen.queryByTestId('rule-row-1')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xoá đã chọn (1)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Xoá đã chọn/ })).not.toBeInTheDocument();
 
     await u.click(screen.getByRole('checkbox', { name: /^Chọn quy tắc #9\b/ }));
-    await u.click(screen.getByRole('button', { name: 'Xoá đã chọn (2)' }));
-    await u.click(await screen.findByRole('button', { name: 'Xoá 2 quy tắc' }));
+    await u.click(screen.getByRole('button', { name: 'Xoá đã chọn (1)' }));
+    await u.click(await screen.findByRole('button', { name: 'Xoá 1 quy tắc' }));
     await waitFor(() => expect(bulkDelete).toHaveBeenCalledTimes(1));
-    expect(bulkDelete.mock.calls[0][0].slice().sort((a: number, b: number) => a - b)).toEqual([1, 9]);
+    expect(bulkDelete.mock.calls[0][0]).toEqual([9]);
+  });
+
+  it('lọc quận cũ (Quận Thanh Xuân) gửi originLegacyDistrictCode, bật giáp ranh gửi includeBoundaryOverlap và gắn nhãn «Giáp ranh»', async () => {
+    getWards.mockResolvedValue([
+      { code: '00352', name: 'Phương Liệt', provinceCode: '01' },
+      { code: '00364', name: 'Khương Đình', provinceCode: '01' },
+      { code: '00367', name: 'Thanh Xuân', provinceCode: '01' },
+      { code: '00175', name: 'Yên Hoà', provinceCode: '01' },
+    ]);
+    searchRules.mockImplementation(async (params: { includeBoundaryOverlap?: boolean }) =>
+      params.includeBoundaryOverlap
+        ? pageOf(
+            [
+              rule({ id: 101, originProvinceCode: '01', originWardCode: '00352', originWardName: 'Phương Liệt' }),
+              rule({ id: 102, originProvinceCode: '01', originWardCode: '00175', originWardName: 'Yên Hoà' }),
+            ],
+            2,
+          )
+        : pageOf([rule({ id: 101, originProvinceCode: '01', originWardCode: '00352', originWardName: 'Phương Liệt' })], 1),
+    );
+    const u = await renderManager();
+    await u.type(placeBox('Điểm đón'), 'Quận Thanh Xuân');
+    await u.click(await screen.findByRole('option', { name: /^Quận Thanh Xuân,/ }));
+
+    await waitFor(() =>
+      expect(searchRules).toHaveBeenCalledWith(
+        expect.objectContaining({ originLegacyDistrictCode: '009' }),
+      ),
+    );
+    await screen.findByTestId('rule-row-101');
+    expect(screen.queryByTestId('rule-row-102')).not.toBeInTheDocument();
+
+    const overlapToggle = screen.getByRole('checkbox', { name: /Gồm cả 1 xã giáp ranh \(Yên Hoà\)/ });
+    await u.click(overlapToggle);
+    await waitFor(() =>
+      expect(searchRules).toHaveBeenCalledWith(
+        expect.objectContaining({ originLegacyDistrictCode: '009', includeBoundaryOverlap: true }),
+      ),
+    );
+    const coreRow = await screen.findByTestId('rule-row-101');
+    const overlapRow = await screen.findByTestId('rule-row-102');
+    expect(within(coreRow).queryByText('Giáp ranh')).not.toBeInTheDocument();
+    expect(within(overlapRow).getByText('Giáp ranh')).toBeInTheDocument();
   });
 
   describe('trạng thái điểm đặc biệt tới ô chọn điểm (zonesStatus)', () => {

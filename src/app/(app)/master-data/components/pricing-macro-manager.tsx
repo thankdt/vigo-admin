@@ -67,6 +67,7 @@ import {
   hasActiveFilters,
   matchAvailability,
   noteOnlyQuery,
+  overlapSidesForRule,
   placeFilterLabel,
   toMatchParams,
   toSearchParams,
@@ -334,7 +335,8 @@ export function PricingMacroManager() {
       next.serviceType === filters.serviceType &&
       next.vehicleType === filters.vehicleType &&
       next.isActive === filters.isActive &&
-      next.cover === filters.cover;
+      next.cover === filters.cover &&
+      next.includeBoundaryOverlap === filters.includeBoundaryOverlap;
     if (typingOnly) return;
     setAppliedQ(next.q);
     setPage(1);
@@ -351,6 +353,29 @@ export function PricingMacroManager() {
   }, [filters.q, appliedQ]);
 
   const effectiveFilters = React.useMemo(() => ({ ...filters, q: appliedQ }), [filters, appliedQ]);
+  // Đổi bất kỳ điều kiện lọc nào (điểm đón/đến, quận/tỉnh cũ, giáp ranh, dịch vụ/xe, bật-tắt, ghi chú) ⇒
+  // xoá vùng chọn hàng loạt để tránh sửa/tắt/xoá nhầm quy tắc từ quận/bộ lọc trước (chuyển trang/sắp xếp vẫn giữ).
+  const filterSignature = React.useMemo(
+    () =>
+      JSON.stringify({
+        origin: effectiveFilters.origin,
+        dest: effectiveFilters.dest,
+        serviceType: effectiveFilters.serviceType,
+        vehicleType: effectiveFilters.vehicleType,
+        isActive: effectiveFilters.isActive,
+        q: effectiveFilters.q.trim(),
+        cover: effectiveFilters.cover,
+        includeBoundaryOverlap: effectiveFilters.includeBoundaryOverlap,
+      }),
+    [effectiveFilters],
+  );
+  const prevFilterSig = React.useRef(filterSignature);
+  React.useEffect(() => {
+    if (prevFilterSig.current !== filterSignature) {
+      prevFilterSig.current = filterSignature;
+      setSelected(new Map());
+    }
+  }, [filterSignature]);
   const searching = hasActiveFilters(effectiveFilters);
   const parsedSort = React.useMemo(() => parseMacroSortChoice(sortChoice), [sortChoice]);
   // Chỉ lọc ghi chú/mã ⇒ route danh sách CŨ `noteSearch` (cùng nghĩa `#mã`): liên kết sâu `?ruleId=` chạy cả trên backend
@@ -1377,6 +1402,7 @@ export function PricingMacroManager() {
                         ? 'province'
                         : 'applied';
                   const verdict = isWinner ? undefined : rankedVerdicts.get(rule.id);
+                  const { originOverlap, destOverlap } = overlapSidesForRule(rule, effectiveFilters);
                   return (
                     <TableRow
                       key={rule.id}
@@ -1440,6 +1466,15 @@ export function PricingMacroManager() {
                             {rule.originWardName || `Xã #${rule.originWardCode}`}
                           </Badge>
                         )}
+                        {originOverlap && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] h-4 px-1 mt-0.5 ml-1 bg-amber-50 text-amber-700 border-amber-200"
+                            title="Phường/xã giáp ranh (chỉ nhận một phần nhỏ từ quận/huyện cũ đang lọc)"
+                          >
+                            Giáp ranh
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell data-label="Điểm đến">
                         <div className="text-slate-700 font-medium">
@@ -1448,6 +1483,15 @@ export function PricingMacroManager() {
                         {rule.destWardCode && (
                           <Badge variant="outline" className="text-[10px] h-4 px-1 mt-0.5 bg-purple-50 text-purple-700">
                             {rule.destWardName || `Xã #${rule.destWardCode}`}
+                          </Badge>
+                        )}
+                        {destOverlap && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] h-4 px-1 mt-0.5 ml-1 bg-amber-50 text-amber-700 border-amber-200"
+                            title="Phường/xã giáp ranh (chỉ nhận một phần nhỏ từ quận/huyện cũ đang lọc)"
+                          >
+                            Giáp ranh
                           </Badge>
                         )}
                         {rule.isBidirectional && (

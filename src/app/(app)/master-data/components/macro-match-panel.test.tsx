@@ -120,6 +120,17 @@ describe('MacroMatchPanel — chưa đủ điều kiện tra', () => {
     );
     expect(comboButtons()).toHaveLength(0);
   });
+
+  it('LEGACY_AREA: tiêu đề + câu giải thích quận/huyện cũ hoặc tỉnh cũ gồm nhiều xã mới; KHÔNG hiện kết quả cũ', () => {
+    renderPanel({ availability: 'LEGACY_AREA', originLabel: 'Quận Thanh Xuân (Hà Nội · cũ)' });
+    expect(screen.getByRole('heading')).toHaveTextContent(
+      'Quy tắc đang áp dụng cho chuyến Quận Thanh Xuân (Hà Nội · cũ) → Cầu Giấy (Hà Nội)',
+    );
+    expect(screen.getByTestId('macro-match-panel')).toHaveTextContent(
+      'Bạn đang chọn theo quận/huyện cũ hoặc tỉnh cũ (gồm nhiều phường/xã mới)',
+    );
+    expect(comboButtons()).toHaveLength(0);
+  });
 });
 
 describe('MacroMatchPanel — 5 tổ hợp và quy tắc thắng', () => {
