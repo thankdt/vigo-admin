@@ -5420,6 +5420,11 @@ export type MacroSearchParams = {
   destWardCode?: string;
   originSearch?: string;
   destSearch?: string;
+  originLegacyDistrictCode?: string;
+  destLegacyDistrictCode?: string;
+  originLegacyProvinceCode?: string;
+  destLegacyProvinceCode?: string;
+  includeBoundaryOverlap?: boolean;
   serviceType?: 'CARPOOL' | 'RIDE';
   vehicleType?: 'CAR_4' | 'CAR_7';
   isActive?: boolean;
@@ -5541,6 +5546,12 @@ export async function searchPricingMacroRules(params: MacroSearchParams): Promis
     ['destWardCode', params.destWardCode],
     ['originSearch', params.originSearch],
     ['destSearch', params.destSearch],
+    ['originLegacyDistrictCode', params.originLegacyDistrictCode],
+    ['destLegacyDistrictCode', params.destLegacyDistrictCode],
+    ['originLegacyProvinceCode', params.originLegacyProvinceCode],
+    ['destLegacyProvinceCode', params.destLegacyProvinceCode],
+    // Chỉ gửi khi BẬT: mặc định backend dùng Cách A (chỉ phường/xã lõi).
+    ['includeBoundaryOverlap', params.includeBoundaryOverlap === true ? true : undefined],
     ['serviceType', params.serviceType],
     ['vehicleType', params.vehicleType],
     ['isActive', params.isActive],

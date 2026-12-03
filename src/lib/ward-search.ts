@@ -1,25 +1,17 @@
 import { foldVietnamese } from '@/components/ui/combobox-filter';
 import { getProvinceSearchTerms } from '@/lib/province-merges';
-import { LEGACY_DISTRICTS, getWardLegacyInfo } from '@/lib/ward-legacy-lookup';
+import { LEGACY_DISTRICTS, LEGACY_PROVINCES, getWardLegacyInfo } from '@/lib/ward-legacy-lookup';
 import { zoneEndpoint, type MacroEndpoint } from './macro-bulk';
 import type { ProvinceOption, SpecialZone, WardOption } from './types';
 
 /**
- * Tìm nhanh điểm đón/trả theo tên (không dấu cũng được) trên MỌI tỉnh: xã/phường, «Cả tỉnh X», điểm đặc biệt.
- * Hàm thuần — ô nhập và danh sách kết quả nằm ở `ward-quick-add.tsx`.
+ * Tìm nhanh điểm đón/trả theo tên (không dấu cũng được) trên MỌI tỉnh: xã/phường, «Cả tỉnh X», điểm đặc biệt,
+ * và (khi bật `includeLegacyDistricts`) quận/huyện cũ + 29 tỉnh cũ đã sáp nhập.
+ * Hàm thuần — ô nhập và danh sách kết quả nằm ở `ward-quick-add.tsx` và `macro-place-picker.tsx`.
  *
  * NGUYÊN TẮC AN TOÀN: chọn nhầm = luật giá gắn nhầm vùng, nên ô nhập chỉ TỰ chọn dòng đầu (`confident`) khi MỌI điều
  * kiện sau đều đúng: nó thắng rõ dòng thứ hai; nó khớp MẠNH (nguyên tên, hoặc đầu tên, hoặc nguyên tên + ĐỦ tên tỉnh);
- * dấu đã gõ khớp hoàn toàn. Còn lại (cùng tên ở nhiều tỉnh, xã ↔ sân bay ↔ tỉnh trùng tên, mới gõ đầu từ, tên tỉnh
- * gõ dở, dấu lệch…) thì người dùng phải chọn dòng cụ thể. Vì vậy xếp hạng ưu tiên độ CHÍNH XÁC hơn độ "rộng":
- *  - Khớp theo ĐẦU TỪ (gõ "ha" ra "Hà Đông", không ra "Thanh Xuân"), không khớp mờ như cmdk.
- *  - Dấu đã gõ được TÔN TRỌNG: gõ "Thanh Xuân" thì «Thanh Xuân» (Hà Nội) đứng trên «Thạnh Xuân» (Cần Thơ); gõ không
- *    dấu thì hai xã đó hoà nhau. Chỉ tên XÃ được dùng để xét dấu (trừ khi người dùng gõ cả tên tỉnh).
- *  - Thu hẹp bằng tên tỉnh theo CỤM bắt đầu từ chữ đầu của tên tỉnh ("cau giay ha noi", "hai chau da nang"); cụm
- *    chưa gõ ĐỦ vẫn thu hẹp được nhưng không bao giờ được tự chọn (kẻo "lien son la" ăn mất chữ «la» của tên xã).
- *  - Tiền tố hành chính là BỘ LỌC LOẠI: «xã/phường …» chỉ lấy xã; «tỉnh/thành phố …» chỉ lấy tỉnh; qua bộ lọc chỉ tự
- *    chọn khi khớp NGUYÊN tên. «tp/thành phố X» của 28 tỉnh không trực thuộc trung ương là thành phố CŨ (nay là vài
- *    phường), nên không bao giờ tự chọn «Cả tỉnh X».
+ * dấu đã gõ khớp hoàn toàn; và không đụng tên tỉnh / tỉnh cũ / huyện cũ khớp nguyên tên.
  */
 
 /** Dưới ngần này ký tự (sau khi bỏ dấu) thì chưa tìm: 1 ký tự khớp quá nhiều. */
@@ -29,13 +21,33 @@ export const WARD_SEARCH_MAX_RESULTS = 30;
 /** Cụm tên tỉnh dùng để thu hẹp phải dài ít nhất ngần này ký tự ("ha" của "ha noi" đủ, "a" thì không). */
 const PROVINCE_HINT_MIN_CHARS = 2;
 
-export type SearchTargetKind = 'ward' | 'province' | 'zone' | 'legacy_district';
+export type SearchTargetKind = 'ward' | 'province' | 'zone' | 'legacy_district' | 'legacy_province';
 
-/** Một từ đã tách: bản bỏ dấu (so khớp) + bản giữ dấu tách riêng dấu thanh (so độ chính xác dấu). */
-type Tok = { fold: string; base: string; tone: string; marked: boolean; spelled: string };
+/** 13 Đặc khu (đảo) của Việt Nam sau sáp nhập 07/2025. */
+const DAC_KHU_WARD_CODES = new Set([
+  '06994', // Vân Đồn (Quảng Ninh)
+  '07192', // Cô Tô (Quảng Ninh)
+  '11914', // Cát Hải (Hải Phòng)
+  '11948', // Bạch Long Vĩ (Hải Phòng)
+  '19742', // Cồn Cỏ (Quảng Trị)
+  '20333', // Hoàng Sa (Đà Nẵng)
+  '21548', // Lý Sơn (Quảng Ngãi)
+  '22736', // Trường Sa (Khánh Hoà)
+  '23272', // Phú Quý (Lâm Đồng)
+  '26732', // Côn Đảo (Hồ Chí Minh)
+  '31078', // Phú Quốc (An Giang)
+  '31105', // Thổ Châu (An Giang)
+  '31108', // Kiên Hải (An Giang)
+]);
+
+/** Một từ đã tách: bản bỏ dấu (so khớp) + bản bỏ dấu giữ y≠i (sắp xếp) + bản giữ dấu tách riêng dấu thanh. */
+type Tok = { fold: string; plainFold: string; base: string; tone: string; marked: boolean; spelled: string };
+
 /** Một cách viết tên (tên chính, bí danh, bản bỏ tiền tố…). */
 type Form = {
   norm: string;
+  /** Khoá sắp xếp A→Z không gộp y→i (để «Yên Hoà» đứng ở Y, không đứng ở I). */
+  sortKey: string;
   compact: string;
   /** Vị trí (trong `compact`) nơi mỗi từ của tên bắt đầu — để khớp gõ liền giữa tên ("dalat" trong "Cam Ly - Đà Lạt"). */
   starts: number[];
@@ -49,8 +61,31 @@ type Form = {
   subset?: boolean;
   /** Ghi chú hiển thị khi khớp theo tên cũ (vd "Cũ: Quận Bắc Từ Liêm" hay "Cũ: Phường Cổ Nhuế 1 (Quận Bắc Từ Liêm)"). */
   legacyNote?: string;
-  /** Số quận/huyện cũ khác nhau góp phần vào xã này khi khớp theo `Cũ: <quận/huyện>`: ít hơn = xã lõi của quận hơn (ưu tiên trên xã giáp ranh ghép một phần). */
+  /** Số quận/huyện cũ khác nhau góp phần vào xã này khi khớp theo `Cũ: <quận/huyện>`. */
   legacySpread?: number;
+  /** true nếu khớp xã qua quận/huyện GIÁP RANH (không phải quận lõi theo Cách A) — luôn xếp sau xã lõi. */
+  legacyIsSliver?: boolean;
+  /** true nếu form sinh từ tên quận/huyện cũ gắn trên một xã (bỏ qua khi người dùng gõ rõ tiền tố Phường/Xã/Thị trấn). */
+  fromLegacyDistrict?: boolean;
+};
+
+export type SearchTargetLegacyDistrict = {
+  code: string;
+  name: string;
+  newProvinceCode: string;
+  newProvinceName: string;
+  oldProvinceName: string;
+  coreWardCodes: string[];
+  sliverWardCodes: string[];
+  sliverWards: { code: string; name: string }[];
+};
+
+export type SearchTargetLegacyProvince = {
+  code: string;
+  name: string;
+  newProvinceCode: string;
+  newProvinceName: string;
+  wardCount: number;
 };
 
 export type SearchTarget = {
@@ -59,9 +94,13 @@ export type SearchTarget = {
   kind: SearchTargetKind;
   /** Điểm đón/trả được thêm khi chọn dòng này — cùng dạng với ô chọn theo tỉnh/xã. */
   endpoint: MacroEndpoint;
-  /** Chuỗi tìm gửi về máy chủ khi chọn một quận/huyện cũ (`kind === 'legacy_district'`). */
+  /** Chuỗi tìm tương thích ngược cho quận/huyện cũ (`kind === 'legacy_district'`). */
   legacySearchText?: string;
-  /** Dòng chính: tên xã, «Cả tỉnh X» hoặc tên điểm đặc biệt. */
+  /** Thông tin cấu trúc của quận/huyện cũ (`kind === 'legacy_district'`) để gửi `…LegacyDistrictCode`. */
+  legacyDistrict?: SearchTargetLegacyDistrict;
+  /** Thông tin cấu trúc của tỉnh cũ đã sáp nhập (`kind === 'legacy_province'`) để gửi `…LegacyProvinceCode`. */
+  legacyProvince?: SearchTargetLegacyProvince;
+  /** Dòng chính: tên xã, «Cả tỉnh X», «Tỉnh X (cũ · N xã)», tên quận/huyện cũ hoặc tên điểm đặc biệt. */
   title: string;
   /** Dòng phụ: tên tỉnh (và «điểm đặc biệt» với vùng đặc biệt). */
   subtitle: string;
@@ -69,7 +108,7 @@ export type SearchTarget = {
   forms: Form[];
   /** Tên tỉnh của xã/vùng để thu hẹp (khớp theo CỤM từ chữ đầu, cho phép gõ dở): [['ha','noi']]. Rỗng với mục «Cả tỉnh». */
   provinceWords: string[][];
-  /** Viết tắt tỉnh (khớp NGUYÊN cụm): [['hcm'], ['sai','gon']]. */
+  /** Viết tắt tỉnh & tên tỉnh cũ THẬT của riêng đơn vị này (khớp NGUYÊN cụm): [['hcm'], ['hai','duong']]. */
   provinceAliases: string[][];
   provinceAccents: { base: string; tone: string }[];
   /** Mục «Cả tỉnh X» của một trong 6 thành phố trực thuộc trung ương (Hà Nội, Hải Phòng, Huế, Đà Nẵng, Hồ Chí Minh, Cần Thơ). */
@@ -128,7 +167,14 @@ function splitTone(word: string): { base: string; tone: string; spelled: string 
     if (TONE_MARK.test(ch)) tone = ch;
     else plain += ch;
   }
-  return { base: plain.normalize('NFC').replace(/y/g, 'i'), tone, spelled: (plain + tone).normalize('NFC') };
+  const cleanPlain = plain.normalize('NFC');
+  if (cleanPlain === 'đăk' && (tone === '' || tone === '\u0301')) {
+    return { base: 'đăk', tone: '\u0301', spelled: (cleanPlain + '\u0301').normalize('NFC') };
+  }
+  if (cleanPlain === 'lăk' && (tone === '' || tone === '\u0301')) {
+    return { base: 'lăk', tone: '\u0301', spelled: (cleanPlain + '\u0301').normalize('NFC') };
+  }
+  return { base: cleanPlain.replace(/y/g, 'i'), tone, spelled: (cleanPlain + tone).normalize('NFC') };
 }
 
 function tokenize(s: string): Tok[] {
@@ -136,10 +182,11 @@ function tokenize(s: string): Tok[] {
   for (const raw of clean(s).toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
     if (!raw) continue;
     const plain = foldVietnamese(raw);
-    const fold = plain.replace(/y/g, 'i').replace(/[^a-z0-9]/g, '');
+    const plainFold = plain.replace(/[^a-z0-9]/g, '');
+    const fold = plainFold.replace(/y/g, 'i');
     if (!fold) continue;
     const { base, tone, spelled } = splitTone(raw);
-    out.push({ fold, base, tone, marked: plain !== raw, spelled });
+    out.push({ fold, plainFold, base, tone, marked: plain !== raw, spelled });
   }
   return out;
 }
@@ -165,6 +212,7 @@ function makeForm(name: string, opts: { drop?: number; exactOnly?: boolean; subs
   }
   return {
     norm: toks.map((t) => t.fold).join(' '),
+    sortKey: toks.map((t) => t.plainFold).join(' '),
     compact: toks.map((t) => t.fold).join(''),
     starts,
     words,
@@ -194,6 +242,38 @@ const PROVINCE_ALIASES: Record<string, string[]> = {
   'hai phong': ['HP'],
 };
 
+/** Cách gọi phụ gắn RIÊNG cho từng tỉnh cũ (dùng để khoanh vùng `provinceAliases` theo đúng tỉnh cũ thật của từng xã). */
+const OLD_PROVINCE_EXTRA_ALIASES: Record<string, readonly string[]> = {
+  'bac kan': ['Bắc Cạn'],
+  'hoa binh': ['Hòa Bình'],
+  'dak nong': ['Đắc Nông'],
+  'ba ria vung tau': ['Bà Rịa Vũng Tàu', 'Vũng Tàu', 'BRVT', 'BR-VT'],
+};
+
+/** Cách gọi phụ cho mục `legacy_province` (KHÔNG đưa «Vũng Tàu» để không lẫn với TP/Phường Vũng Tàu). */
+const LEGACY_PROVINCE_TARGET_ALIASES: Record<string, readonly string[]> = {
+  'bac kan': ['Bắc Cạn'],
+  'hoa binh': ['Hòa Bình'],
+  'dak nong': ['Đắc Nông'],
+  'ba ria vung tau': ['Bà Rịa Vũng Tàu', 'BRVT', 'BR-VT'],
+};
+
+function oldProvinceFormsFor(oldProvinceName: string, forTarget = false): Form[] {
+  const baseForm = makeForm(oldProvinceName, { exactOnly: true });
+  if (!baseForm) return [];
+  const out: Form[] = [baseForm];
+  const seen = new Set<string>([baseForm.norm]);
+  const extras = (forTarget ? LEGACY_PROVINCE_TARGET_ALIASES : OLD_PROVINCE_EXTRA_ALIASES)[baseForm.norm] ?? [];
+  for (const alias of extras) {
+    const f = makeForm(alias, { exactOnly: true });
+    if (f && !seen.has(f.norm)) {
+      seen.add(f.norm);
+      out.push(f);
+    }
+  }
+  return out;
+}
+
 /**
  * Loại hình ở đầu tên điểm đặc biệt; người gõ thường chỉ gõ phần tên ("noi bai"). Dài nhất trước — «Sân bay quốc tế
  * Nội Bài» phải bỏ cả «Sân bay quốc tế», không chỉ «Sân bay».
@@ -202,14 +282,14 @@ const ZONE_GENERIC_WORDS = ['sân bay quốc tế', 'cảng hàng không quốc 
   .map(foldWords)
   .sort((a, b) => b.length - a.length);
 
-type PrefixRule = { words: string[]; only: SearchTargetKind[]; city?: boolean };
+type PrefixRule = { words: string[]; only: SearchTargetKind[]; city?: boolean; dacKhu?: boolean };
 /** Tiền tố hành chính ở đầu câu gõ ⇒ chỉ tìm đúng loại đó. Đã chuẩn hoá (bỏ dấu, y→i). `city`: nghĩa «thành phố». */
 const PREFIX_RULES: PrefixRule[] = [
   { words: ['thanh', 'pho'], only: ['province'], city: true },
   { words: ['ca', 'tinh'], only: ['province'] },
-  { words: ['tinh'], only: ['province'] },
+  { words: ['tinh'], only: ['province', 'legacy_province'] },
   { words: ['tp'], only: ['province'], city: true },
-  { words: ['dac', 'khu'], only: ['ward'] },
+  { words: ['dac', 'khu'], only: ['ward'], dacKhu: true },
   { words: ['thi', 'tran'], only: ['ward'] },
   { words: ['phuong'], only: ['ward'] },
   { words: ['xa'], only: ['ward'] },
@@ -218,10 +298,59 @@ const PREFIX_RULES: PrefixRule[] = [
   { words: ['x'], only: ['ward'] },
 ];
 
-function detectPrefix(folds: string[]): { rest: number; only: SearchTargetKind[]; city: boolean } | null {
+/** Tiền tố hành chính TRƠ không được đứng một mình làm vế `<tên>` khi tách `<tên> <tỉnh>` (chặn «Huyện Thạnh Hóa», «Phường Hà Nội»). */
+const BARE_ADMIN_SPLIT_NAMES = new Set([
+  'tinh',
+  'ca tinh',
+  'toan tinh',
+  'thanh pho',
+  'tp',
+  'quan',
+  'huien',
+  'huyen',
+  'thi xa',
+  'tx',
+  'phuong',
+  'xa',
+  'thi tran',
+  'tt',
+  'dac khu',
+  'q',
+  'h',
+  'p',
+  'x',
+]);
+
+/** Tiền tố có dấu tường minh (Phường/Xã/Thị trấn/Đặc khu/Tỉnh/Cả tỉnh): nếu không khớp gì cùng loại thì KHÔNG rơi về literal. */
+const EXPLICIT_PREFIX_SPELLING: Record<string, string[]> = {
+  'ca tinh': ['cả', 'tỉnh'],
+  tinh: ['tỉnh'],
+  'dac khu': ['đặc', 'khu'],
+  'thi tran': ['thị', 'trấn'],
+  phuong: ['phường'],
+  xa: ['xã'],
+};
+
+function detectPrefix(
+  toks: Tok[],
+): { rest: number; only: SearchTargetKind[]; city: boolean; dacKhu: boolean; explicitDiacritic: boolean } | null {
+  const folds = toks.map((t) => t.fold);
   for (const rule of PREFIX_RULES) {
     const n = rule.words.length;
-    if (folds.length > n && rule.words.every((w, i) => folds[i] === w)) return { rest: n, only: rule.only, city: !!rule.city };
+    if (folds.length > n && rule.words.every((w, i) => folds[i] === w)) {
+      const ruleKey = rule.words.join(' ');
+      const expectedSpelled = EXPLICIT_PREFIX_SPELLING[ruleKey];
+      const explicitDiacritic = Boolean(
+        expectedSpelled && expectedSpelled.every((sp, i) => toks[i]?.spelled === sp),
+      );
+      return {
+        rest: n,
+        only: rule.only,
+        city: !!rule.city,
+        dacKhu: !!rule.dacKhu,
+        explicitDiacritic,
+      };
+    }
   }
   return null;
 }
@@ -244,7 +373,18 @@ function wardPrefixLength(name: string): number {
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
-type ProvinceInfo = { names: Form[]; aliases: Form[]; accents: Form['accents']; city: boolean };
+type ProvinceInfo = {
+  names: Form[];
+  /** Bí danh tương đương 1-1 toàn tỉnh (HN, HP, HCM, TPHCM, SG, Sài Gòn, Nội đô Hà Nội). */
+  sameBoundaryAliases: Form[];
+  /** Bí danh các tỉnh cũ đã sáp nhập vào tỉnh mới này. */
+  subsetAliases: Form[];
+  /** Hợp `sameBoundaryAliases` + `subsetAliases` (dùng cho mục «Cả tỉnh» và fallback cho fixture tổng hợp). */
+  aliases: Form[];
+  sameBoundaryAccents: Form['accents'];
+  accents: Form['accents'];
+  city: boolean;
+};
 
 function provinceInfo(name: string): ProvinceInfo | null {
   const primary = makeForm(name);
@@ -257,7 +397,8 @@ function provinceInfo(name: string): ProvinceInfo | null {
   const stripped = rule ? makeForm(name, { drop: rule.words.length }) : null;
   if (stripped) names.push(stripped);
   const key = (stripped ?? primary).norm;
-  const aliases: Form[] = [];
+  const sameBoundaryAliases: Form[] = [];
+  const subsetAliases: Form[] = [];
   const seenAlias = new Set<string>();
   const { exactAliases, subsetOldNames } = getProvinceSearchTerms(undefined, key);
   for (const alias of [...(PROVINCE_ALIASES[key] ?? []), ...exactAliases]) {
@@ -266,7 +407,7 @@ function provinceInfo(name: string): ProvinceInfo | null {
     const shortOrExact = /^[a-z0-9.-]+$/i.test(alias) || alias === 'Sài Gòn' || alias === 'Nội đô Hà Nội';
     const f = makeForm(alias, shortOrExact ? { exactOnly: true } : undefined);
     if (f) {
-      if (shortOrExact) aliases.push(f);
+      if (shortOrExact) sameBoundaryAliases.push(f);
       else names.push(f);
     }
   }
@@ -274,10 +415,12 @@ function provinceInfo(name: string): ProvinceInfo | null {
     if (seenAlias.has(oldName)) continue;
     seenAlias.add(oldName);
     const f = makeForm(oldName, { exactOnly: true, subset: true });
-    if (f) aliases.push(f);
+    if (f) subsetAliases.push(f);
   }
+  const aliases = [...sameBoundaryAliases, ...subsetAliases];
+  const sameBoundaryAccents = [...names, ...sameBoundaryAliases].flatMap((f) => f.accents);
   const accents = [...names, ...aliases].flatMap((f) => f.accents);
-  return { names, aliases, accents, city: CENTRAL_CITIES.has(key) };
+  return { names, sameBoundaryAliases, subsetAliases, aliases, sameBoundaryAccents, accents, city: CENTRAL_CITIES.has(key) };
 }
 
 function districtPrefixInfo(name: string): { drop: number; shortPrefix: string } | null {
@@ -289,22 +432,36 @@ function districtPrefixInfo(name: string): { drop: number; shortPrefix: string }
   return null;
 }
 
+const APOSTROPHE_RE = /['’‘ʼ]/g;
+
 function buildDistrictForms(
   distName: string,
-  opts: { subset?: boolean; bareSubset?: boolean; legacyNote?: string } = {},
+  opts: { subset?: boolean; bareSubset?: boolean; legacyNote?: string; legacyIsSliver?: boolean; fromLegacyDistrict?: boolean } = {},
 ): { forms: Form[]; sortName: string } {
   const forms: Form[] = [];
   const seen = new Set<string>();
+  const decorate = (f: Form) => {
+    if (opts.legacyNote) f.legacyNote = opts.legacyNote;
+    if (opts.legacyIsSliver !== undefined) f.legacyIsSliver = opts.legacyIsSliver;
+    if (opts.fromLegacyDistrict) f.fromLegacyDistrict = true;
+  };
   const pushForm = (raw: string, formOpts: { drop?: number; exactOnly?: boolean; subset?: boolean } = {}) => {
     const f = makeForm(raw, { subset: opts.subset, ...formOpts });
     if (!f || seen.has(f.norm)) return null;
     seen.add(f.norm);
-    if (opts.legacyNote) f.legacyNote = opts.legacyNote;
+    decorate(f);
     forms.push(f);
     return f;
   };
+  const pushWithApostropheCollapse = (raw: string, formOpts: { drop?: number; exactOnly?: boolean; subset?: boolean } = {}) => {
+    const f = pushForm(raw, formOpts);
+    if (APOSTROPHE_RE.test(raw)) {
+      pushForm(raw.replace(APOSTROPHE_RE, ''), formOpts);
+    }
+    return f;
+  };
 
-  const primary = pushForm(distName);
+  const primary = pushWithApostropheCollapse(distName);
   const pInfo = districtPrefixInfo(distName);
   let bare: Form | null = null;
   if (pInfo) {
@@ -320,17 +477,28 @@ function buildDistrictForms(
       } else {
         if (!seen.has(bareCandidate.norm)) {
           seen.add(bareCandidate.norm);
-          if (opts.legacyNote) bareCandidate.legacyNote = opts.legacyNote;
+          decorate(bareCandidate);
           forms.push(bareCandidate);
         }
         bare = bareCandidate;
-        pushForm(`${pInfo.shortPrefix} ${bareCandidate.typed}`);
+        // Giữ NGUYÊN chính tả NFC gốc sau tiền tố (KHÔNG dùng `bareCandidate.typed` vì dấu thanh ghép sau phụ âm
+        // cuối như "hoang\u0300" bị `tokenize` cắt mất ⇒ hỏng 221/698 huyện khi gõ TP/TX/Q./H.).
+        const rawBare = clean(distName)
+          .trim()
+          .replace(/^(?:quận|huyện|thị\s+xã|thành\s+phố)\s+/iu, '')
+          .trim();
+        if (APOSTROPHE_RE.test(rawBare)) {
+          pushForm(rawBare.replace(APOSTROPHE_RE, ''), { subset: bareSub });
+        }
+        if (rawBare) {
+          pushWithApostropheCollapse(`${pInfo.shortPrefix} ${rawBare}`);
+        }
       }
     }
   }
   return {
     forms,
-    sortName: (bare ?? primary)?.norm ?? '',
+    sortName: (bare ?? primary)?.sortKey ?? '',
   };
 }
 
@@ -377,7 +545,7 @@ export function buildSearchIndex(args: {
       provinceAliases: [],
       provinceAccents: [],
       isCity: info.city,
-      sortName: info.names[info.names.length - 1].norm,
+      sortName: info.names[info.names.length - 1].sortKey,
       sortProvince: '',
     });
   }
@@ -402,15 +570,18 @@ export function buildSearchIndex(args: {
       provinceAliases: info?.aliases.map((f) => f.words) ?? [],
       provinceAccents: info?.accents ?? [],
       isCity: false,
-      sortName: primary.norm,
-      sortProvince: info?.names[0].norm ?? '',
+      sortName: primary.sortKey,
+      sortProvince: info?.names[0].sortKey ?? '',
     });
   }
 
   const presentWards = new Set<string>();
+  const wardNameByKey = new Map<string, string>();
   for (const w of args.wards) {
     if (!isText(w?.code) || !isText(w?.name) || !isText(w?.provinceCode)) continue;
-    presentWards.add(`${w.provinceCode}|${w.code}`);
+    const wKey = `${w.provinceCode}|${w.code}`;
+    presentWards.add(wKey);
+    wardNameByKey.set(wKey, w.name);
     const pName = provinceName.get(w.provinceCode) ?? w.provinceCode;
     const primary = makeForm(w.name);
     if (!primary) continue;
@@ -420,21 +591,40 @@ export function buildSearchIndex(args: {
     const bare = cut > 0 ? makeForm(w.name, { drop: cut }) : null;
     const forms: Form[] = bare ? [primary, bare] : [primary];
     const seenNorm = new Set(forms.map((f) => f.norm));
+    if (APOSTROPHE_RE.test(w.name)) {
+      const collapsed = makeForm(w.name.replace(APOSTROPHE_RE, ''), cut > 0 ? { drop: cut } : undefined);
+      if (collapsed && !seenNorm.has(collapsed.norm)) {
+        seenNorm.add(collapsed.norm);
+        forms.push(collapsed);
+      }
+    }
 
     const legacy = getWardLegacyInfo(w.provinceCode, w.code);
     if (legacy) {
       const spread = legacy.districtNames.length;
-      for (const distName of legacy.districtNames) {
-        const note = `Cũ: ${distName}`;
-        const built = buildDistrictForms(distName, { subset: true, legacyNote: note });
-        for (const df of built.forms) {
-          if (seenNorm.has(df.norm)) continue;
-          seenNorm.add(df.norm);
-          df.legacySpread = spread;
-          forms.push(df);
+      const addDistGroup = (distNames: string[], isSliver: boolean) => {
+        for (const distName of distNames) {
+          const note = isSliver ? `Cũ: ${distName} (giáp ranh)` : `Cũ: ${distName}`;
+          const built = buildDistrictForms(distName, {
+            subset: true,
+            legacyNote: note,
+            legacyIsSliver: isSliver,
+            fromLegacyDistrict: true,
+          });
+          for (const df of built.forms) {
+            if (seenNorm.has(df.norm)) continue;
+            seenNorm.add(df.norm);
+            df.legacySpread = spread;
+            forms.push(df);
+          }
         }
-      }
-      const distSuffix = legacy.districtNames.length > 0 ? ` (${legacy.districtNames.join(', ')})` : '';
+      };
+      // Lõi trước giáp ranh: đảm bảo xã lõi luôn mang `legacyIsSliver = false` và xếp trên xã giáp ranh.
+      addDistGroup(legacy.coreDistrictNames, false);
+      addDistGroup(legacy.sliverDistrictNames, true);
+
+      const primaryDists = legacy.coreDistrictNames.length > 0 ? legacy.coreDistrictNames : legacy.districtNames;
+      const distSuffix = primaryDists.length > 0 ? ` (${primaryDists.join(', ')})` : '';
       for (const oldWard of legacy.oldWardNames) {
         const note = `Cũ: ${oldWard}${distSuffix}`;
         const addOldForm = (raw: string, formOpts: { drop?: number; exactOnly?: boolean } = {}) => {
@@ -446,6 +636,9 @@ export function buildSearchIndex(args: {
           return f;
         };
         addOldForm(oldWard);
+        if (APOSTROPHE_RE.test(oldWard)) {
+          addOldForm(oldWard.replace(APOSTROPHE_RE, ''));
+        }
         const oldCut = wardPrefixLength(oldWard);
         if (oldCut > 0) {
           const bareOld = makeForm(oldWard, { drop: oldCut, subset: true });
@@ -456,10 +649,15 @@ export function buildSearchIndex(args: {
                 addOldForm(`p${bareOld.norm}`, { exactOnly: true });
                 addOldForm(`p.${bareOld.norm}`, { exactOnly: true });
               }
-            } else if (!seenNorm.has(bareOld.norm)) {
-              seenNorm.add(bareOld.norm);
-              bareOld.legacyNote = note;
-              forms.push(bareOld);
+            } else {
+              if (!seenNorm.has(bareOld.norm)) {
+                seenNorm.add(bareOld.norm);
+                bareOld.legacyNote = note;
+                forms.push(bareOld);
+              }
+              if (APOSTROPHE_RE.test(oldWard)) {
+                addOldForm(oldWard.replace(APOSTROPHE_RE, ''), { drop: oldCut });
+              }
             }
           }
         }
@@ -467,6 +665,21 @@ export function buildSearchIndex(args: {
     }
 
     const info = infoFor(w.provinceCode, pName);
+    // Khoanh vùng `provinceAliases` theo ĐÚNG tỉnh cũ THẬT của riêng xã này (không gộp toàn bộ `mergedFrom` của tỉnh mới),
+    // chặn triệt để false positive kiểu «Hồng Bàng Hải Dương», «Vĩnh Yên Hoà Bình», «Sóc Trăng Hậu Giang».
+    // Khi `legacy === null` (fixture test tổng hợp không có mã trong ward-legacy-data.json), giữ fallback `info.aliases`.
+    let wardProvinceAliases: string[][];
+    let wardProvinceAccents: Form['accents'];
+    if (legacy !== null) {
+      const oldForms = legacy.oldProvinceNames.flatMap((op) => oldProvinceFormsFor(op));
+      const allowedAliases = [...(info?.sameBoundaryAliases ?? []), ...oldForms];
+      wardProvinceAliases = allowedAliases.map((f) => f.words);
+      wardProvinceAccents = [...(info?.sameBoundaryAccents ?? []), ...oldForms.flatMap((f) => f.accents)];
+    } else {
+      wardProvinceAliases = info?.aliases.map((f) => f.words) ?? [];
+      wardProvinceAccents = info?.accents ?? [];
+    }
+
     out.push({
       key: `ward|${w.provinceCode}|${w.code}`,
       kind: 'ward',
@@ -475,51 +688,116 @@ export function buildSearchIndex(args: {
       subtitle: pName,
       forms,
       provinceWords: info?.names.map((f) => f.words) ?? [],
-      provinceAliases: info?.aliases.map((f) => f.words) ?? [],
-      provinceAccents: info?.accents ?? [],
+      provinceAliases: wardProvinceAliases,
+      provinceAccents: wardProvinceAccents,
       isCity: false,
-      sortName: (bare ?? primary).norm,
-      sortProvince: info?.names[0].norm ?? '',
+      sortName: (bare ?? primary).sortKey,
+      sortProvince: info?.names[0].sortKey ?? '',
     });
   }
 
   for (const dist of LEGACY_DISTRICTS) {
-    const presentCount = dist.wardCodes.reduce(
-      (n, wc) => n + (presentWards.has(`${dist.newProvinceCode}|${wc}`) ? 1 : 0),
-      0,
-    );
-    if (presentCount === 0) continue;
+    const presentCore = dist.coreWardCodes.filter((wc) => presentWards.has(`${dist.newProvinceCode}|${wc}`));
+    const presentSliver = dist.sliverWardCodes.filter((wc) => presentWards.has(`${dist.newProvinceCode}|${wc}`));
+    const presentTotal = presentCore.length + presentSliver.length;
+    if (presentTotal === 0) continue;
     const pName = provinceName.get(dist.newProvinceCode) ?? dist.newProvinceName;
     const newProvInfo = infoFor(dist.newProvinceCode, pName);
-    const oldProvForm = dist.oldProvinceName ? makeForm(dist.oldProvinceName) : null;
+    const oldProvForms = dist.oldProvinceName ? oldProvinceFormsFor(dist.oldProvinceName) : [];
     const { forms, sortName } = buildDistrictForms(dist.name, { bareSubset: true });
     if (forms.length === 0) continue;
+    const coreCount = presentCore.length > 0 ? presentCore.length : presentTotal;
+    const countText =
+      presentSliver.length > 0 && presentCore.length > 0
+        ? `${coreCount} phường/xã (+${presentSliver.length} giáp ranh)`
+        : `${coreCount} phường/xã`;
     const subtitle = dist.oldProvinceName
-      ? `${pName} (${dist.oldProvinceName} cũ) · huyện cũ, ${presentCount} phường/xã`
-      : `${pName} · huyện cũ, ${presentCount} phường/xã`;
+      ? `${pName} (${dist.oldProvinceName} cũ) · huyện cũ, ${countText}`
+      : `${pName} · huyện cũ, ${countText}`;
     const legacySearchText = dist.isDuplicateName
       ? `${dist.name}, ${dist.oldProvinceName || pName}`
       : dist.name;
+    const sliverWards = presentSliver.map((wc) => ({
+      code: wc,
+      name: wardNameByKey.get(`${dist.newProvinceCode}|${wc}`) ?? `Xã #${wc}`,
+    }));
     out.push({
       key: `legacy_district|${dist.index}`,
       kind: 'legacy_district',
       endpoint: { provinceCode: dist.newProvinceCode, label: dist.name },
       legacySearchText,
+      legacyDistrict: {
+        code: dist.code,
+        name: dist.name,
+        newProvinceCode: dist.newProvinceCode,
+        newProvinceName: pName,
+        oldProvinceName: dist.oldProvinceName,
+        coreWardCodes: presentCore.length > 0 ? presentCore : dist.coreWardCodes,
+        sliverWardCodes: presentSliver,
+        sliverWards,
+      },
       title: dist.name,
       subtitle,
       forms,
       provinceWords: newProvInfo?.names.map((f) => f.words) ?? [],
       provinceAliases: [
-        ...(newProvInfo?.aliases.filter((f) => f.exactOnly).map((f) => f.words) ?? []),
-        ...(oldProvForm ? [oldProvForm.words] : []),
+        ...(newProvInfo?.sameBoundaryAliases.map((f) => f.words) ?? []),
+        ...oldProvForms.map((f) => f.words),
       ],
       provinceAccents: [
-        ...(newProvInfo?.names.flatMap((f) => f.accents) ?? []),
-        ...(oldProvForm ? oldProvForm.accents : []),
+        ...(newProvInfo?.sameBoundaryAccents ?? []),
+        ...oldProvForms.flatMap((f) => f.accents),
       ],
       isCity: false,
       sortName,
-      sortProvince: newProvInfo?.names[0].norm ?? '',
+      sortProvince: newProvInfo?.names[0].sortKey ?? '',
+    });
+  }
+
+  // 29 tỉnh CŨ đã sáp nhập vào tỉnh mới (vd «Tỉnh Hải Dương (cũ · 64 xã)»): tách biệt rõ với «Cả tỉnh Hải Phòng».
+  for (const lp of LEGACY_PROVINCES) {
+    const presentCount = lp.wardCodes.reduce(
+      (n, wc) => n + (presentWards.has(`${lp.newProvinceCode}|${wc}`) ? 1 : 0),
+      0,
+    );
+    if (presentCount === 0) continue;
+    const pName = provinceName.get(lp.newProvinceCode) ?? lp.newProvinceName;
+    const primary = makeForm(lp.name);
+    if (!primary) continue;
+    const forms: Form[] = [primary];
+    const seen = new Set<string>([primary.norm]);
+    const withPrefix = makeForm(`Tỉnh ${lp.name}`);
+    if (withPrefix && !seen.has(withPrefix.norm)) {
+      seen.add(withPrefix.norm);
+      forms.push(withPrefix);
+    }
+    for (const extra of oldProvinceFormsFor(lp.name, true)) {
+      if (!seen.has(extra.norm)) {
+        seen.add(extra.norm);
+        forms.push(extra);
+      }
+    }
+    const title = `Tỉnh ${lp.name} (cũ · ${presentCount} xã)`;
+    out.push({
+      key: `legacy_province|${lp.code}`,
+      kind: 'legacy_province',
+      endpoint: { provinceCode: lp.newProvinceCode, label: title },
+      legacyProvince: {
+        code: lp.code,
+        name: lp.name,
+        newProvinceCode: lp.newProvinceCode,
+        newProvinceName: pName,
+        wardCount: presentCount,
+      },
+      title,
+      subtitle: `sáp nhập vào ${pName}`,
+      forms,
+      provinceWords: [],
+      provinceAliases: [],
+      provinceAccents: [],
+      isCity: false,
+      sortName: primary.sortKey,
+      sortProvince: '',
     });
   }
 
@@ -579,6 +857,7 @@ const HOW_RANK: Record<How, number> = { name: 0, compact: 1, split: 2, words: 3 
 function isBetter(a: FormMatch, b: FormMatch | null): boolean {
   if (b === null || a.tier !== b.tier) return b === null || a.tier < b.tier;
   if (Boolean(a.form.subset) !== Boolean(b.form.subset)) return !a.form.subset;
+  if (Boolean(a.form.legacyIsSliver) !== Boolean(b.form.legacyIsSliver)) return !a.form.legacyIsSliver;
   if (a.how !== b.how) return HOW_RANK[a.how] < HOW_RANK[b.how];
   return a.full && !b.full;
 }
@@ -613,7 +892,7 @@ function hasInOrderWords(words: string[], folds: string[]): boolean {
   return true;
 }
 
-/** Kiểm tra dấu thanh của cụm tên tỉnh gõ dở không mâu thuẫn với tên tỉnh (vd "quận 2" ≠ "Quảng Ninh"). */
+/** Kiểm tra dấu thanh của cụm tên tỉnh không mâu thuẫn với tên tỉnh (vd "quận 2" ≠ "Quảng Ninh", "Thạnh Hóa" ≠ "Thanh Hoá"). */
 function provincePrefixAccentsOk(t: SearchTarget, provToks: Tok[]): boolean {
   const nameAccents = t.provinceAccents;
   if (nameAccents.length === 0) return true;
@@ -728,12 +1007,17 @@ function formMatch(f: Form, qr: Query, t: SearchTarget): FormMatch | null {
         [left, right, rightToks],
         [right, left, leftToks],
       ] as const) {
+        const nameStr = nameToks.join(' ');
+        // Chặn tách tiền tố hành chính trơ làm tên địa danh (vd «Huyện Thạnh Hóa» không tách thành «Huyện» + «Thanh Hoá»,
+        // «Phường Hà Nội» không tách thành «Phường» + «Hà Nội»).
+        if (BARE_ADMIN_SPLIT_NAMES.has(nameStr)) continue;
         const level = provinceLevel(t.provinceWords, t.provinceAliases, provToks);
         if (level === 0) continue;
+        // Kiểm dấu cụm tỉnh cho CẢ full lẫn partial (chặn «Thạnh Hóa» dính «Thanh Hoá»).
+        if (!provincePrefixAccentsOk(t, provRawToks)) continue;
         const full = level === 2;
-        const nameStr = nameToks.join(' ');
         if (!full) {
-          if (f.subset || !provincePrefixAccentsOk(t, provRawToks)) continue;
+          if (f.subset) continue;
           const partialMatch =
             f.norm === nameStr ||
             (nameToks.length === 1 && /^\d+$/.test(nameStr) && hasConsecutiveWordsPrefix(f.words, nameToks));
@@ -773,8 +1057,14 @@ function accentMisses(t: SearchTarget, qr: Query, matched: FormMatch): number {
   return miss;
 }
 
-/** Hoà thì cái HẸP hơn lên trước (↓ đầu tiên không rơi vào «Cả tỉnh»): điểm đặc biệt, quận/huyện cũ, xã/phường, rồi cả tỉnh. */
-const KIND_ORDER: Record<SearchTargetKind, number> = { zone: 0, legacy_district: 1, ward: 2, province: 3 };
+/** Hoà thì cái HẸP hơn lên trước (↓ đầu tiên không rơi vào «Cả tỉnh»): điểm đặc biệt, quận/huyện cũ, xã/phường, tỉnh cũ, rồi cả tỉnh. */
+const KIND_ORDER: Record<SearchTargetKind, number> = {
+  zone: 0,
+  legacy_district: 1,
+  ward: 2,
+  legacy_province: 3,
+  province: 4,
+};
 
 type Ranked = {
   t: SearchTarget;
@@ -784,6 +1074,7 @@ type Ranked = {
   full: boolean;
   miss: number;
   spell: number;
+  legacyIsSliver: number;
   legacySpread: number;
   note?: string;
 };
@@ -793,13 +1084,20 @@ function rank(
   qr: Query,
   only: SearchTargetKind[] | null,
   includeLegacyDistricts: boolean,
+  opts: { skipLegacyDistrictForms?: boolean; onlyDacKhu?: boolean } = {},
 ): Ranked[] {
   const hits: Ranked[] = [];
   for (const t of index) {
-    if (!includeLegacyDistricts && t.kind === 'legacy_district') continue;
+    if (!includeLegacyDistricts && (t.kind === 'legacy_district' || t.kind === 'legacy_province')) continue;
     if (only && !only.includes(t.kind)) continue;
+    if (opts.onlyDacKhu && t.kind === 'ward') {
+      const code = t.endpoint.wardCode ?? '';
+      const hasDacKhuTitle = foldVietnamese(t.title).startsWith('dac khu ');
+      if (!DAC_KHU_WARD_CODES.has(code) && !hasDacKhuTitle) continue;
+    }
     let best = null as FormMatch | null;
     for (const f of t.forms) {
+      if (opts.skipLegacyDistrictForms && f.fromLegacyDistrict) continue;
       const m = formMatch(f, qr, t);
       if (m && isBetter(m, best)) best = m;
     }
@@ -815,6 +1113,7 @@ function rank(
       full: best.full,
       miss: accentMisses(t, qr, best),
       spell,
+      legacyIsSliver: best.form.legacyIsSliver ? 1 : 0,
       legacySpread: best.form.legacySpread ?? 0,
       note: best.form.legacyNote,
     });
@@ -826,13 +1125,21 @@ function rank(
       a.miss - b.miss ||
       a.spell - b.spell ||
       KIND_ORDER[a.t.kind] - KIND_ORDER[b.t.kind] ||
+      a.legacyIsSliver - b.legacyIsSliver ||
       a.legacySpread - b.legacySpread ||
       (a.t.sortName < b.t.sortName ? -1 : a.t.sortName > b.t.sortName ? 1 : 0) ||
       (a.t.sortProvince < b.t.sortProvince ? -1 : a.t.sortProvince > b.t.sortProvince ? 1 : 0),
   );
   // Nếu nguyên câu khớp ĐÚNG tên một tỉnh/tỉnh cũ (vd "hà nam", "quảng nam", "hà nội"), loại bỏ các gợi ý tách chữ kiểu
   // "<xã ngắn> + <đầu tên tỉnh>" (`split` chưa gõ đủ tên tỉnh) để tránh kéo hàng chục xã không liên quan.
-  if (hits.some((h) => h.t.kind === 'province' && h.tier === 0 && (h.how === 'name' || h.how === 'compact'))) {
+  if (
+    hits.some(
+      (h) =>
+        (h.t.kind === 'province' || h.t.kind === 'legacy_province') &&
+        h.tier === 0 &&
+        (h.how === 'name' || h.how === 'compact'),
+    )
+  ) {
     return hits.filter((h) => !(h.how === 'split' && !h.full));
   }
   return hits;
@@ -863,7 +1170,7 @@ export function searchTargets(
   const max = typeof maxOrOpts === 'number' ? maxOrOpts : (maxOrOpts?.max ?? WARD_SEARCH_MAX_RESULTS);
   const includeLegacyDistricts = typeof maxOrOpts === 'object' && Boolean(maxOrOpts?.includeLegacyDistricts);
   const runTokens = (toks: Tok[]): { hits: Ranked[]; filtered: boolean; prefix: ReturnType<typeof detectPrefix> } => {
-    const prefix = detectPrefix(toks.map((t) => t.fold));
+    const prefix = detectPrefix(toks);
     // Dấu chỉ tính ở phần TÊN (sau tiền tố): «phường ba dinh» / «xã ba dinh» gõ «phường/xã» có dấu theo thói quen nhưng
     // tên không dấu vẫn là gõ không dấu — kẻo ép chọn «Ba Dinh» (Quảng Ngãi) thay vì «Ba Đình» (Hà Nội).
     const nameMarked = toks.slice(prefix?.rest ?? 0).some((t) => t.marked);
@@ -874,12 +1181,33 @@ export function searchTargets(
 
     let hits = rank(index, literal, null, includeLegacyDistricts);
     let filtered = false;
-    if (prefix && !(hits.length > 0 && hits[0].how === 'name' && isStrong(hits[0]) && hits[0].subset === 0)) {
+    const literalDirectStrong = hits.length > 0 && hits[0].how === 'name' && isStrong(hits[0]) && hits[0].subset === 0;
+    const literalExactName = hits.some((h) => h.tier === 0 && h.how === 'name' && h.miss === 0);
+    if (prefix && !literalDirectStrong) {
       const stripped = makeQuery(toks.slice(prefix.rest), nameMarked);
       if (stripped.compact.length >= WARD_SEARCH_MIN_CHARS) {
-        const byType = rank(index, stripped, prefix.only, includeLegacyDistricts);
+        const skipLegacyDistrictForms = prefix.only.length === 1 && prefix.only[0] === 'ward';
+        const byType = rank(index, stripped, prefix.only, includeLegacyDistricts, {
+          skipLegacyDistrictForms,
+          onlyDacKhu: prefix.dacKhu,
+        });
         if (byType.length > 0) {
-          hits = byType;
+          // Với tiền tố «TP / Thành phố …» trong WardQuickAdd (includeLegacyDistricts=false):
+          // nếu literal đã khớp ĐÚNG các phường thuộc TP cũ (vd «TP Vinh», «TP Thanh Hóa», «TP Hải Dương», «TP Vũng Tàu»),
+          // CHỈ cho phép `byType` ghi đè khi kết quả đầu là 1 trong 6 TP trực thuộc TW khớp nguyên tên HIỆN TẠI (`subset === 0`).
+          // Với tiền tố KHÔNG dấu (vd «phuong dong», «tinh hoa»): nếu literal khớp nguyên tên (kể cả tên cũ như
+          // «Phương Đông», «Tịnh Hòa»), CHỈ ghi đè khi `byType` có khớp nguyên tên hiện tại (`tier === 0 && subset === 0`).
+          const byTypeDirectExact = byType[0].tier === 0 && byType[0].subset === 0;
+          const cityOverridesLiteral = !prefix.city || !literalExactName || (byTypeDirectExact && byType[0].t.isCity);
+          const unaccentedOverridesLiteral = prefix.explicitDiacritic || !literalExactName || byTypeDirectExact;
+          if (cityOverridesLiteral && unaccentedOverridesLiteral) {
+            hits = byType;
+            filtered = true;
+          }
+        } else if (prefix.explicitDiacritic) {
+          // Người dùng gõ rõ tiền tố có dấu (vd «Phường Hà Nội», «Đặc khu ...») mà không có đơn vị nào cùng loại:
+          // KHÔNG rơi về kết quả yếu/tách chữ khác loại.
+          hits = [];
           filtered = true;
         }
       }
@@ -887,10 +1215,38 @@ export function searchTargets(
     return { hits, filtered, prefix };
   };
 
-  const rawToks = tokenize(rawQuery);
+  // Chuẩn hoá số có số 0 đứng đầu cho quận số / phường số («Quận 01»→«Quận 1», «Q01»→«Q1», «Phường 01»→«Phường 1», «P01»→«P1»).
+  const normalizedQuery = clean(rawQuery)
+    .replace(/(^|[\s,;/-])(quận|quan)\s+0+(\d+)(?=$|[\s,;/-])/giu, '$1$2 $3')
+    .replace(/(^|[\s,;/-])(q\.?)\s*0+(\d+)(?=$|[\s,;/-])/giu, '$1$2$3')
+    .replace(/(^|[\s,;/-])(phường|phuong)\s+0+(\d+)(?=$|[\s,;/-])/giu, '$1$2 $3')
+    .replace(/(^|[\s,;/-])(p\.?)\s*0+(\d+)(?=$|[\s,;/-])/giu, '$1$2$3');
+
+  const rawToks = tokenize(normalizedQuery);
   const compactTotal = rawToks.reduce((sum, t) => sum + t.fold.length, 0);
   if (compactTotal < WARD_SEARCH_MIN_CHARS) {
     return { ...EMPTY, tooShort: rawQuery.trim() !== '' };
+  }
+
+  // Gõ đúng «Đặc khu» / «dac khu» ⇒ liệt kê toàn bộ 13 Đặc khu (đồng nhất với backend).
+  if (rawToks.length === 2 && rawToks[0].fold === 'dac' && rawToks[1].fold === 'khu') {
+    const dacKhuTargets = index
+      .filter(
+        (t) =>
+          t.kind === 'ward' &&
+          (DAC_KHU_WARD_CODES.has(t.endpoint.wardCode ?? '') || foldVietnamese(t.title).startsWith('dac khu ')),
+      )
+      .sort((a, b) => (a.sortName < b.sortName ? -1 : a.sortName > b.sortName ? 1 : 0));
+    if (dacKhuTargets.length > 0) {
+      return {
+        results: dacKhuTargets.slice(0, max),
+        total: dacKhuTargets.length,
+        tooShort: false,
+        confident: false,
+        tied: dacKhuTargets.length,
+        tiedSameName: false,
+      };
+    }
   }
 
   const lastTok = rawToks[rawToks.length - 1];
@@ -899,9 +1255,8 @@ export function searchTargets(
   let { hits, filtered, prefix } = runTokens(explicitLegacySuffix ? rawToks.slice(0, -1) : rawToks);
 
   // Fallback khi gõ không dấu "... cu" (vd "ha nam cu", "binh duong cu"):
-  // trên dữ liệu 3.321 xã thật, tỉnh nào cũng có xã chứa chữ bắt đầu bằng "cư/cú/củ" ("Cúc Phương", "Củ Chi", "Hội Cư"...)
-  // nên lượt literal ra hit yếu (split / tier >= 2). Chỉ bỏ "cu" khi KHÔNG có khớp tên trực tiếp mạnh (`tier <= 1 && how !== 'split'`),
-  // nhờ vậy "lung cu" / "tra cu" / "hoi cu" / "an cu" vẫn giữ nguyên còn "ha nam cu" / "tien giang cu" ra đúng tỉnh cũ.
+  // chỉ bỏ "cu" khi KHÔNG có khớp tên trực tiếp mạnh (`tier <= 1 && how !== 'split'`), nhờ vậy
+  // "lung cu" / "tra cu" / "hoi cu" / "an cu" vẫn giữ nguyên còn "ha nam cu" / "tien giang cu" ra đúng tỉnh cũ.
   if (
     !explicitLegacySuffix &&
     rawToks.length >= 2 &&
@@ -919,10 +1274,12 @@ export function searchTargets(
   if (hits.length === 0) return EMPTY;
 
   // Nếu không có tiền tố xã/phường mà nguyên câu khớp NGUYÊN tên tỉnh/tỉnh cũ (vd "Bà Rịa - Vũng Tàu" = tỉnh cũ, đồng thời
-  // tình cờ tách được thành xã "Bà Rịa" + "Vũng Tàu"), đưa Cả tỉnh lên trước và không cho tự chọn xã đơn lẻ.
+  // tình cờ tách được thành xã "Bà Rịa" + "Vũng Tàu"), đưa tỉnh cũ / Cả tỉnh lên trước và không cho tự chọn xã đơn lẻ.
   let wholeProvinceAmbiguous = false;
   if (!filtered && hits[0].how === 'split') {
-    const wholeProvIdx = hits.findIndex((h) => h.t.kind === 'province' && h.tier === 0 && h.how === 'name');
+    const wholeProvIdx = hits.findIndex(
+      (h) => (h.t.kind === 'legacy_province' || h.t.kind === 'province') && h.tier === 0 && h.how === 'name',
+    );
     if (wholeProvIdx > 0) {
       const [provHit] = hits.splice(wholeProvIdx, 1);
       hits.unshift(provHit);
@@ -942,19 +1299,18 @@ export function searchTargets(
   }
   const tiedSameName = tied > 1 && hits.slice(0, tied).every((h) => h.t.sortName === first.t.sortName);
 
-  // Tự chọn chỉ khi dòng đầu thắng RÕ, khớp MẠNH và dấu đã gõ khớp hoàn toàn. Một kết quả duy nhất nhưng yếu hay lệch
-  // dấu («quan 1» ra «Móng Cái 1» chỉ vì "quan" là đầu từ của «Quảng Ninh») thì vẫn phải do người dùng chọn.
+  // Tự chọn chỉ khi dòng đầu thắng RÕ, khớp MẠNH và dấu đã gõ khớp hoàn toàn.
   let confident =
     !wholeProvinceAmbiguous &&
     tied === 1 &&
     isStrong(first) &&
     first.miss === 0 &&
     first.subset === 0;
-  // Khi bộ chọn có cả quận/huyện cũ (`MacroPlacePicker`), một xã trùng tên ("Phường Cầu Giấy", "Phường Hải Dương", "Phường Vĩnh Phúc")
-  // KHÔNG được tự chọn đè lên quận/tỉnh cũ khớp nguyên tên ở ngay bên dưới — để người dùng tự bấm chọn đúng cấp.
+
+  // Một xã trùng tên tỉnh cũ/mới (vd «Hải Dương», «Vũng Tàu», «Vĩnh Phúc» — kể cả ở WardQuickAdd khi
+  // `includeLegacyDistricts=false`) hoặc trùng quận/huyện cũ ở MacroPlacePicker KHÔNG được tự chọn đè lên tỉnh/huyện.
   if (
     confident &&
-    includeLegacyDistricts &&
     !filtered &&
     first.t.kind === 'ward' &&
     hits.some(
@@ -962,7 +1318,23 @@ export function searchTargets(
         idx > 0 &&
         h.tier === 0 &&
         h.miss === 0 &&
-        (h.t.kind === 'legacy_district' || h.t.kind === 'province'),
+        (h.t.kind === 'province' ||
+          h.t.kind === 'legacy_province' ||
+          (includeLegacyDistricts && h.t.kind === 'legacy_district')),
+    )
+  ) {
+    confident = false;
+  }
+  // Tỉnh cũ trùng với «Cả tỉnh mới» hoặc xã trùng tên ở ngay dưới: để người dùng tự chọn đúng phạm vi.
+  if (
+    confident &&
+    first.t.kind === 'legacy_province' &&
+    hits.some(
+      (h, idx) =>
+        idx > 0 &&
+        h.tier === 0 &&
+        h.miss === 0 &&
+        (h.t.kind === 'province' || h.t.kind === 'ward'),
     )
   ) {
     confident = false;

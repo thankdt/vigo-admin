@@ -8,7 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { serviceLabel, vehicleLabel } from '@/lib/macro-bulk';
-import { EMPTY_FILTERS, MACRO_NOTE_SEARCH_MAX, hasActiveFilters, type MacroSearchFilters } from '@/lib/macro-search';
+import {
+  EMPTY_FILTERS,
+  MACRO_NOTE_SEARCH_MAX,
+  hasActiveFilters,
+  legacyDistrictOverlapSummary,
+  supportsCover,
+  type MacroSearchFilters,
+} from '@/lib/macro-search';
 import type { SearchTarget } from '@/lib/ward-search';
 import { cn } from '@/lib/utils';
 import { MacroPlacePicker } from './macro-place-picker';
@@ -43,6 +50,11 @@ export type MacroSearchBarProps = {
  * ghi chú hoặc #mã, «gồm cả quy tắc cấp tỉnh / mọi nơi», «Xoá lọc». Mỗi thay đổi phát `onChange` NGAY (kể cả từng phím
  * của ô ghi chú) — trang tự debounce ô ghi chú trước khi gọi máy chủ.
  */
+function formatOverlapNames(wards: { code: string; name: string }[]): string {
+  if (wards.length <= 5) return wards.map((w) => w.name).join(', ');
+  return `${wards.slice(0, 4).map((w) => w.name).join(', ')} và ${wards.length - 4} xã khác`;
+}
+
 export function MacroSearchBar({ value, onChange, index, wardsStatus, wardsError, zonesStatus, onNeedWards }: MacroSearchBarProps) {
   // «Xoá lọc» dựng lại hai ô chọn điểm để bỏ cả chữ đang gõ dở (chưa chọn) trong ô.
   const [resetKey, setResetKey] = React.useState(0);
@@ -50,8 +62,16 @@ export function MacroSearchBar({ value, onChange, index, wardsStatus, wardsError
   const [originPending, setOriginPending] = React.useState(false);
   const [destPending, setDestPending] = React.useState(false);
   const coverId = React.useId();
-  const set = <K extends keyof MacroSearchFilters>(key: K, v: MacroSearchFilters[K]) => onChange({ ...value, [key]: v });
-  const hasExactPlace = value.origin?.kind === 'place' || value.dest?.kind === 'place';
+  const overlapId = React.useId();
+  const set = <K extends keyof MacroSearchFilters>(key: K, v: MacroSearchFilters[K]) => {
+    const next: MacroSearchFilters = { ...value, [key]: v };
+    if ((key === 'origin' || key === 'dest') && next.includeBoundaryOverlap && legacyDistrictOverlapSummary(next).count === 0) {
+      next.includeBoundaryOverlap = false;
+    }
+    onChange(next);
+  };
+  const hasCoverablePlace = supportsCover(value.origin) || supportsCover(value.dest);
+  const overlap = legacyDistrictOverlapSummary(value);
   const placeProps = { index, wardsStatus, wardsError, zonesStatus, onNeedWards };
 
   return (
@@ -172,18 +192,34 @@ export function MacroSearchBar({ value, onChange, index, wardsStatus, wardsError
         <Checkbox
           id={coverId}
           checked={value.cover}
-          disabled={!hasExactPlace}
+          disabled={!hasCoverablePlace}
           onCheckedChange={(c) => set('cover', c === true)}
         />
-        <Label htmlFor={coverId} className={cn('text-xs font-normal', hasExactPlace ? 'cursor-pointer' : 'text-slate-400')}>
+        <Label htmlFor={coverId} className={cn('text-xs font-normal', hasCoverablePlace ? 'cursor-pointer' : 'text-slate-400')}>
           Gồm cả quy tắc cấp tỉnh / mọi nơi áp cho điểm đã chọn
         </Label>
         <span className="text-[11px] text-slate-500">
-          {hasExactPlace
+          {hasCoverablePlace
             ? 'Bật: gồm cả quy tắc cấp tỉnh / mọi nơi áp cho điểm đã chọn. Tắt: chỉ quy tắc gắn đúng điểm đã chọn (chọn cả tỉnh thì vẫn thấy mọi quy tắc cấp xã của tỉnh đó).'
-            : 'Chọn một điểm cụ thể ở ô Điểm đón / Điểm đến (không phải «Tìm theo chữ») để dùng tuỳ chọn này.'}
+            : 'Chọn một điểm cụ thể, quận/huyện cũ hoặc tỉnh cũ ở ô Điểm đón / Điểm đến (không phải «Tìm theo chữ») để dùng tuỳ chọn này.'}
         </span>
       </div>
+
+      {overlap.count > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="macro-search-boundary-overlap">
+          <Checkbox
+            id={overlapId}
+            checked={value.includeBoundaryOverlap}
+            onCheckedChange={(c) => set('includeBoundaryOverlap', c === true)}
+          />
+          <Label htmlFor={overlapId} className="cursor-pointer text-xs font-normal text-amber-900">
+            Gồm cả {overlap.count} xã giáp ranh ({formatOverlapNames(overlap.wards)})
+          </Label>
+          <span className="text-[11px] text-slate-500">
+            Mặc định chỉ lọc các phường/xã lõi của quận/huyện cũ; bật để hiện thêm các xã chỉ nhận một phần nhỏ giáp ranh.
+          </span>
+        </div>
+      )}
     </div>
   );
 }

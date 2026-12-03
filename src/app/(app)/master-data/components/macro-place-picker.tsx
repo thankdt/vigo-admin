@@ -130,8 +130,33 @@ export function MacroPlacePicker({
     setNav(null);
     if (row.kind === 'text') {
       onChange({ kind: 'text', text: row.text });
+    } else if (row.target.kind === 'legacy_district' && row.target.legacyDistrict) {
+      const d = row.target.legacyDistrict;
+      const chipLabel = d.oldProvinceName
+        ? `${d.name} (${d.oldProvinceName} cũ)`
+        : `${d.name} (${d.newProvinceName} · cũ)`;
+      onChange({
+        kind: 'legacy_district',
+        code: d.code,
+        label: chipLabel,
+        newProvinceCode: d.newProvinceCode,
+        newProvinceName: d.newProvinceName,
+        oldProvinceName: d.oldProvinceName,
+        coreWardCodes: d.coreWardCodes,
+        sliverWards: d.sliverWards,
+      });
     } else if (row.target.kind === 'legacy_district') {
       onChange({ kind: 'text', text: row.target.legacySearchText ?? row.target.title });
+    } else if (row.target.kind === 'legacy_province' && row.target.legacyProvince) {
+      const lp = row.target.legacyProvince;
+      onChange({
+        kind: 'legacy_province',
+        code: lp.code,
+        label: row.target.title,
+        newProvinceCode: lp.newProvinceCode,
+        newProvinceName: lp.newProvinceName,
+        wardCount: lp.wardCount,
+      });
     } else {
       onChange({ kind: 'place', endpoint: row.target.endpoint });
     }
@@ -186,7 +211,7 @@ export function MacroPlacePicker({
           data-testid={`place-picker-chip-${label}`}
           className="flex h-9 w-full min-w-0 items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 pl-2 pr-1 text-xs text-indigo-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {value.kind === 'place' ? (
+          {value.kind !== 'text' ? (
             <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
           ) : (
             <TextSearch aria-hidden className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
@@ -218,7 +243,7 @@ export function MacroPlacePicker({
     if (outcome.tooShort) summary = `Gõ ít nhất ${WARD_SEARCH_MIN_CHARS} ký tự để tìm.`;
     else if (active?.kind === 'place') {
       summary =
-        active.target.kind === 'legacy_district'
+        active.target.kind === 'legacy_district' || active.target.kind === 'legacy_province'
           ? `Enter để lọc toàn bộ ${active.target.title} (${active.target.subtitle}).`
           : `Enter để chọn «${active.target.endpoint.label}».`;
     }

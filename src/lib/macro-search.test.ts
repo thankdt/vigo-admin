@@ -11,15 +11,20 @@ import {
   defaultComboIndex,
   flatPriceText,
   hasActiveFilters,
+  legacyDistrictOverlapSummary,
   macroRuleAdjustmentText,
   macroRuleEndText,
   macroRuleRouteText,
   matchAvailability,
   noteOnlyQuery,
+  overlapSidesForRule,
   placeFilterLabel,
+  supportsCover,
   toMatchParams,
   toSearchParams,
   verdictLabel,
+  type MacroLegacyDistrictFilter,
+  type MacroLegacyProvinceFilter,
   type MacroPlaceFilter,
   type MacroSearchFilters,
 } from './macro-search';
@@ -36,8 +41,17 @@ const f = (patch: Partial<MacroSearchFilters>): MacroSearchFilters => ({ ...EMPT
 const PAGING = { page: 3, limit: 20 };
 
 describe('EMPTY_FILTERS / hasActiveFilters', () => {
-  it('bộ lọc rỗng: không điểm, mọi ô "tất cả", ghi chú trống, «gồm cấp tỉnh/mọi nơi» TẮT mặc định; không sửa nhầm được', () => {
-    expect(EMPTY_FILTERS).toEqual({ origin: null, dest: null, serviceType: '', vehicleType: '', isActive: '', q: '', cover: false });
+  it('bộ lọc rỗng: không điểm, mọi ô "tất cả", ghi chú trống, «gồm cấp tỉnh/mọi nơi» & «giáp ranh» TẮT mặc định; không sửa nhầm được', () => {
+    expect(EMPTY_FILTERS).toEqual({
+      origin: null,
+      dest: null,
+      serviceType: '',
+      vehicleType: '',
+      isActive: '',
+      q: '',
+      cover: false,
+      includeBoundaryOverlap: false,
+    });
     expect(Object.isFrozen(EMPTY_FILTERS)).toBe(true);
     expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false);
   });
@@ -414,5 +428,132 @@ describe('mô tả một quy tắc trong khung «đang áp dụng»', () => {
     // phần trăm / loại cũ: không có đơn vị
     expect(macroRuleAdjustmentText(rule({ adjustmentType: 'PERCENTAGE', adjustmentValue: 5 }), 'RIDE')).toBe('+5%');
     expect(macroRuleAdjustmentText(rule({ adjustmentType: 'MIN_FLOOR', adjustmentValue: 50000 }), 'RIDE')).toBe('Sàn: 50.000 đ');
+  });
+});
+
+describe('lọc có cấu trúc theo quận/huyện cũ, tỉnh cũ & giáp ranh (Cách A)', () => {
+  const THANH_XUAN: MacroLegacyDistrictFilter = {
+    kind: 'legacy_district',
+    code: '009',
+    label: 'Quận Thanh Xuân (Hà Nội · cũ)',
+    newProvinceCode: '01',
+    newProvinceName: 'Hà Nội',
+    coreWardCodes: ['00352', '00364', '00367'],
+    sliverWards: [
+      { code: '00175', name: 'Yên Hoà' },
+      { code: '00322', name: 'Tương Mai' },
+    ],
+  };
+  const HAI_DUONG: MacroLegacyProvinceFilter = {
+    kind: 'legacy_province',
+    code: '30',
+    label: 'Tỉnh Hải Dương (cũ · 64 xã)',
+    newProvinceCode: '31',
+    newProvinceName: 'Hải Phòng',
+    wardCount: 64,
+  };
+
+  it('toSearchParams gửi originLegacyDistrictCode / destLegacyProvinceCode, cover và includeBoundaryOverlap đúng điều kiện', () => {
+    expect(toSearchParams(f({ origin: THANH_XUAN, dest: HAI_DUONG, cover: true }), PAGING)).toStrictEqual({
+      page: 3,
+      limit: 20,
+      originLegacyDistrictCode: '009',
+      destLegacyProvinceCode: '30',
+      cover: true,
+    });
+    expect(
+      toSearchParams(f({ origin: THANH_XUAN, includeBoundaryOverlap: true }), PAGING),
+    ).toStrictEqual({
+      page: 3,
+      limit: 20,
+      originLegacyDistrictCode: '009',
+      includeBoundaryOverlap: true,
+    });
+    // Tỉnh cũ không có xã giáp ranh ⇒ includeBoundaryOverlap không được gửi thừa.
+    expect(
+      toSearchParams(f({ origin: HAI_DUONG, includeBoundaryOverlap: true }), PAGING),
+    ).toStrictEqual({
+      page: 3,
+      limit: 20,
+      originLegacyProvinceCode: '30',
+    });
+  });
+
+  it('supportsCover, legacyDistrictOverlapSummary, matchAvailability (LEGACY_AREA) và placeFilterLabel', () => {
+    expect(supportsCover(THANH_XUAN)).toBe(true);
+    expect(supportsCover(HAI_DUONG)).toBe(true);
+    expect(supportsCover(text('Đông Anh'))).toBe(false);
+    expect(legacyDistrictOverlapSummary(f({ origin: THANH_XUAN })).count).toBe(2);
+    expect(matchAvailability(f({ origin: THANH_XUAN, dest: place(DAI_TU) }))).toBe('LEGACY_AREA');
+    expect(matchAvailability(f({ origin: place(DAI_TU), dest: HAI_DUONG }))).toBe('LEGACY_AREA');
+    expect(toMatchParams(f({ origin: THANH_XUAN, dest: place(DAI_TU) }))).toBeNull();
+    expect(placeFilterLabel(THANH_XUAN)).toBe('Quận Thanh Xuân (Hà Nội · cũ)');
+    expect(placeFilterLabel(HAI_DUONG)).toBe('Tỉnh Hải Dương (cũ · 64 xã)');
+  });
+
+  it('overlapSidesForRule gắn nhãn đúng xã giáp ranh cả chiều xuôi lẫn chiều ngược của luật hai chiều', () => {
+    const filters = f({ origin: THANH_XUAN, includeBoundaryOverlap: true });
+    expect(
+      overlapSidesForRule({ originWardCode: '00352', destWardCode: '11074', isBidirectional: true }, filters),
+    ).toEqual({ originOverlap: false, destOverlap: false });
+    expect(
+      overlapSidesForRule({ originWardCode: '00175', destWardCode: '11074', isBidirectional: false }, filters),
+    ).toEqual({ originOverlap: true, destOverlap: false });
+    expect(
+      overlapSidesForRule({ originWardCode: '11074', destWardCode: '00322', isBidirectional: true }, filters),
+    ).toEqual({ originOverlap: false, destOverlap: true });
+    // Tắt includeBoundaryOverlap ⇒ không bao giờ gắn nhãn giáp ranh.
+    expect(
+      overlapSidesForRule(
+        { originWardCode: '00175', destWardCode: '11074', isBidirectional: true },
+        f({ origin: THANH_XUAN, includeBoundaryOverlap: false }),
+      ),
+    ).toEqual({ originOverlap: false, destOverlap: false });
+
+    // Luật 2 chiều khớp chiều thuận LÕI (00367 Thanh Xuân) ↔ ĐÚNG XÃ / LÕI đầu kia (00175 Yên Hoà):
+    // KHÔNG được gắn nhầm «Giáp ranh» dù 00175 nằm trong danh sách giáp ranh của Quận Thanh Xuân!
+    const CAU_GIAY: MacroLegacyDistrictFilter = {
+      kind: 'legacy_district',
+      code: '005',
+      label: 'Quận Cầu Giấy (Hà Nội · cũ)',
+      newProvinceCode: '01',
+      newProvinceName: 'Hà Nội',
+      coreWardCodes: ['00166', '00175'],
+      sliverWards: [{ code: '00637', name: 'Đại Mỗ' }],
+    };
+    const YEN_HOA_PLACE: MacroEndpoint = { provinceCode: '01', wardCode: '00175', label: 'Yên Hoà (Hà Nội)' };
+    expect(
+      overlapSidesForRule(
+        { originProvinceCode: '01', originWardCode: '00367', destProvinceCode: '01', destWardCode: '00175', isBidirectional: true },
+        f({ origin: THANH_XUAN, dest: place(YEN_HOA_PLACE), includeBoundaryOverlap: true }),
+      ),
+    ).toEqual({ originOverlap: false, destOverlap: false });
+    expect(
+      overlapSidesForRule(
+        { originProvinceCode: '01', originWardCode: '00367', destProvinceCode: '01', destWardCode: '00175', isBidirectional: true },
+        f({ origin: THANH_XUAN, dest: CAU_GIAY, includeBoundaryOverlap: true }),
+      ),
+    ).toEqual({ originOverlap: false, destOverlap: false });
+    // Chiều thuận khớp giáp ranh của Thanh Xuân (00322 Tương Mai) ↔ lõi Cầu Giấy (00175 Yên Hoà): chỉ gắn nhãn đầu đón.
+    expect(
+      overlapSidesForRule(
+        { originProvinceCode: '01', originWardCode: '00322', destProvinceCode: '01', destWardCode: '00175', isBidirectional: true },
+        f({ origin: THANH_XUAN, dest: CAU_GIAY, includeBoundaryOverlap: true }),
+      ),
+    ).toEqual({ originOverlap: true, destOverlap: false });
+    // Chiều đảo duy nhất khớp: lõi Cầu Giấy (00166) ↔ giáp ranh Thanh Xuân (00322): chỉ gắn nhãn đầu đến.
+    expect(
+      overlapSidesForRule(
+        { originProvinceCode: '01', originWardCode: '00166', destProvinceCode: '01', destWardCode: '00322', isBidirectional: true },
+        f({ origin: THANH_XUAN, dest: CAU_GIAY, includeBoundaryOverlap: true }),
+      ),
+    ).toEqual({ originOverlap: false, destOverlap: true });
+    // Cả hai đầu đều chỉ khớp qua xã giáp ranh ⇒ gắn nhãn cả hai đầu.
+    expect(
+      overlapSidesForRule(
+        { originProvinceCode: '01', originWardCode: '00322', destProvinceCode: '01', destWardCode: '00637', isBidirectional: false },
+        f({ origin: THANH_XUAN, dest: CAU_GIAY, includeBoundaryOverlap: true }),
+      ),
+    ).toEqual({ originOverlap: true, destOverlap: true });
   });
 });

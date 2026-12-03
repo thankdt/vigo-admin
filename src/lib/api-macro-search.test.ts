@@ -93,6 +93,38 @@ describe('searchPricingMacroRules / matchPricingMacroRules', () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe(`${API_BASE_URL}/pricing/macro-rules/search`);
   });
 
+  it('gửi mã quận/huyện cũ, mã tỉnh cũ và includeBoundaryOverlap (chỉ gửi khi bật)', async () => {
+    ok(PAGE);
+    await searchPricingMacroRules({
+      originLegacyDistrictCode: '009',
+      destLegacyProvinceCode: '30',
+      includeBoundaryOverlap: true,
+      cover: true,
+      page: 1,
+      limit: 50,
+    });
+    expect(params()).toEqual([
+      ['originLegacyDistrictCode', '009'],
+      ['destLegacyProvinceCode', '30'],
+      ['includeBoundaryOverlap', 'true'],
+      ['cover', 'true'],
+      ['page', '1'],
+      ['limit', '50'],
+    ]);
+
+    fetchMock.mockClear();
+    ok(PAGE);
+    await searchPricingMacroRules({
+      destLegacyDistrictCode: 'HCM_Q2',
+      originLegacyProvinceCode: '35',
+      includeBoundaryOverlap: false,
+    });
+    expect(params()).toEqual([
+      ['destLegacyDistrictCode', 'HCM_Q2'],
+      ['originLegacyProvinceCode', '35'],
+    ]);
+  });
+
   it('số không hữu hạn (NaN) bị bỏ, số 0 vẫn gửi (máy chủ tự kẹp)', async () => {
     ok(PAGE);
     await searchPricingMacroRules({ page: Number.NaN, limit: 0 });
