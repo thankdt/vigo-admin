@@ -147,6 +147,24 @@ export function AdminCreatedBadge() {
 }
 
 /**
+ * Chip `+Típ X₫` khi khách gửi thêm tiền típ cho tài xế (0% hoa hồng/thuế).
+ * Ẩn khi `tipAmount <= 0` hoặc thiếu.
+ */
+export function TipBadge({ tipAmount }: { tipAmount?: number | string | null }) {
+  const tip = Math.round(Number(tipAmount ?? 0));
+  if (!Number.isFinite(tip) || tip <= 0) return null;
+  return (
+    <Badge
+      variant="outline"
+      className="whitespace-nowrap border-amber-300 bg-amber-50 text-[10.5px] font-semibold px-1.5 py-0 text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+      title="Tiền típ khách thêm cho tài xế (0% hoa hồng/thuế)"
+    >
+      +Típ {tip.toLocaleString('vi-VN')}₫
+    </Badge>
+  );
+}
+
+/**
  * Nhãn "khách lần đầu" — chuyến này là chuyến ĐẦU TIÊN tài khoản khách đó từng đặt
  * (backend tính bằng cờ `isFirstBooking`, đếm mọi chuyến kể cả huỷ).
  *
