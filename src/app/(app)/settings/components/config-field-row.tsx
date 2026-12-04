@@ -8,6 +8,7 @@ import { ExternalLink, Loader2, Save, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SystemConfig } from '@/lib/types';
 import {
+  BOOKING_WEEKDAY_COMMISSION_RATE_KEY,
   DRIVER_COMPLETE_RADIUS_KEY,
   MAP_STYLE_KEY_RE,
   formatCompleteRadiusHint,
@@ -15,6 +16,7 @@ import {
   validateConfigValue,
 } from './config-value-validate';
 import { boolToConfigValue, isBooleanConfigValue, parseBooleanConfigValue } from './config-boolean';
+import { WeekdayCommissionEditor } from './weekday-commission-editor';
 
 // URL bản đồ được trả qua endpoint PUBLIC `GET /master-data/app/config`, nên khoá
 // nhúng trong query string coi như đã công khai. Cảnh báo để người vận hành không
@@ -38,6 +40,7 @@ export function ConfigFieldRow({
   onChange,
   onSave,
   onRevert,
+  defaultBookingCommissionRate,
 }: {
   config: SystemConfig;
   value: string;
@@ -46,16 +49,18 @@ export function ConfigFieldRow({
   onChange: (value: string) => void;
   onSave: () => void;
   onRevert: () => void;
+  defaultBookingCommissionRate?: number | null;
 }) {
   // Chỉ key *_MAP_STYLE_URL mới có validate/hint/mở-thử. Mọi row khác giữ nguyên
   // hành vi cũ — `isMapStyle` false ⇒ không render thêm gì, layout không đổi.
   const isMapStyle = MAP_STYLE_KEY_RE.test(config.key);
+  const isWeekdayCommission = config.key === BOOKING_WEEKDAY_COMMISSION_RATE_KEY;
   // Cờ bật/tắt ⇒ nút gạt thay ô gõ (gõ "true"/"false" bằng bàn phím tiếng Việt rất
   // dễ ra chuỗi sai mà backend đọc thành TẮT). Nhận diện theo `config.value` —
   // snapshot SERVER, không phải `value` đang sửa — để ô không nhảy qua lại giữa
   // nút gạt và ô text trong lúc thao tác. `!isMapStyle` chỉ là chốt phòng thân:
   // URL bản đồ giữ nguyên ô text kể cả khi ai đó lỡ ghi "false" vào.
-  const isBoolean = !isMapStyle && isBooleanConfigValue(config.value);
+  const isBoolean = !isMapStyle && !isWeekdayCommission && isBooleanConfigValue(config.value);
   const checked = parseBooleanConfigValue(value);
   const error = isBoolean ? null : validateConfigValue(config.key, value);
   const completeRadiusHint =
@@ -95,7 +100,11 @@ export function ConfigFieldRow({
 
       {/* Giá trị — always full width so the value is visible on every screen size */}
       <div className="min-w-0">
-        {isBoolean ? (
+        {isWeekdayCommission ? (
+          <span className="text-xs text-muted-foreground">
+            Chỉnh theo từng thứ bên dưới
+          </span>
+        ) : isBoolean ? (
           // Gạt CHỈ ghi vào state `edits` — vẫn phải bấm Lưu (nút của row hoặc
           // "Lưu tất cả") mới gọi API, y hệt khi gõ text.
           <div className="flex h-8 items-center gap-2">
@@ -131,7 +140,7 @@ export function ConfigFieldRow({
             aria-describedby={error ? errorId : undefined}
           />
         )}
-        {error && (
+        {error && !isWeekdayCommission && (
           // Không dùng role="alert": message đổi theo TỪNG phím gõ, screen reader
           // sẽ đọc liên tục. aria-describedby ở trên đã đủ để đọc khi focus vào ô.
           <p id={errorId} className="mt-1 break-words text-xs text-destructive">
@@ -199,6 +208,22 @@ export function ConfigFieldRow({
           </>
         )}
       </div>
+
+      {isWeekdayCommission && (
+        <div className="md:col-span-4">
+          <WeekdayCommissionEditor
+            value={value}
+            defaultRate={defaultBookingCommissionRate}
+            disabled={saving}
+            onChange={onChange}
+          />
+          {error && (
+            <p id={errorId} className="mt-1 break-words text-xs text-destructive">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
