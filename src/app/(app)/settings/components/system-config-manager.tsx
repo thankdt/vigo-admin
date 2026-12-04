@@ -283,18 +283,31 @@ export function SystemConfigManager() {
                         <span className="text-right">Lưu</span>
                       </div>
                       <div className="space-y-2 md:space-y-0">
-                        {items.map((config) => (
-                          <ConfigFieldRow
-                            key={config.key}
-                            config={config}
-                            value={displayValue(config.key)}
-                            dirty={config.key in edits}
-                            saving={!!isSaving[config.key]}
-                            onChange={(v) => handleChange(config.key, v)}
-                            onSave={() => handleSaveOne(config.key)}
-                            onRevert={() => handleRevert(config.key)}
-                          />
-                        ))}
+                        {items.map((config) => {
+                          const baseCommissionRaw = displayValue('BOOKING_COMMISSION_RATE');
+                          const baseCommissionNum = Number(baseCommissionRaw);
+                          const defaultBookingCommissionRate =
+                            baseCommissionRaw !== '' && Number.isFinite(baseCommissionNum)
+                              ? baseCommissionNum
+                              : null;
+                          return (
+                            <ConfigFieldRow
+                              key={config.key}
+                              config={config}
+                              value={displayValue(config.key)}
+                              dirty={config.key in edits}
+                              saving={!!isSaving[config.key]}
+                              onChange={(v) => handleChange(config.key, v)}
+                              onSave={() => handleSaveOne(config.key)}
+                              onRevert={() => handleRevert(config.key)}
+                              defaultBookingCommissionRate={
+                                config.key === 'BOOKING_WEEKDAY_COMMISSION_RATE'
+                                  ? defaultBookingCommissionRate
+                                  : undefined
+                              }
+                            />
+                          );
+                        })}
                       </div>
                     </AccordionContent>
                   </AccordionItem>

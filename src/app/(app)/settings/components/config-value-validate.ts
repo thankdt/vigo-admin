@@ -28,6 +28,112 @@ export const DRIVER_COMPLETE_RADIUS_MAX_M = 500_000;
 export const DRIVER_COMPLETE_RADIUS_INVALID_MSG =
   'Bán kính hoàn thành chuyến phải là số nguyên từ 0 đến 500000 (đơn vị mét; đặt 0 để không giới hạn khoảng cách).';
 
+export const BOOKING_WEEKDAY_COMMISSION_RATE_KEY = 'BOOKING_WEEKDAY_COMMISSION_RATE';
+export const WEEKDAY_COMMISSION_DAYS = [
+  { key: '1', label: 'Thứ 2', shortLabel: 'T2' },
+  { key: '2', label: 'Thứ 3', shortLabel: 'T3' },
+  { key: '3', label: 'Thứ 4', shortLabel: 'T4' },
+  { key: '4', label: 'Thứ 5', shortLabel: 'T5' },
+  { key: '5', label: 'Thứ 6', shortLabel: 'T6' },
+  { key: '6', label: 'Thứ 7', shortLabel: 'T7' },
+  { key: '0', label: 'Chủ nhật', shortLabel: 'CN' },
+] as const;
+export type WeekdayCommissionKey = (typeof WEEKDAY_COMMISSION_DAYS)[number]['key'];
+export type WeekdayCommissionMap = Partial<Record<WeekdayCommissionKey, number>>;
+
+const WEEKDAY_ALLOWED_KEYS = new Set<string>(WEEKDAY_COMMISSION_DAYS.map((d) => d.key));
+const WEEKDAY_LABEL_BY_KEY: Record<string, string> = Object.fromEntries(
+  WEEKDAY_COMMISSION_DAYS.map((d) => [d.key, d.label]),
+);
+
+export const BOOKING_WEEKDAY_COMMISSION_INVALID_MSG =
+  'Cấu hình phí nền tảng theo thứ phải là JSON hợp lệ dạng {"1": 0.15, ...} với khóa 0..6 (0=Chủ nhật, 1=Thứ 2..6=Thứ 7) và giá trị số từ 0 đến 1 (0%–100%).';
+
+function roundCommissionRate(rate: number): number {
+  return Math.round(rate * 10_000) / 10_000;
+}
+
+export function formatCommissionPercent(rate: number): string {
+  const pct = Math.round(rate * 10_000) / 100;
+  return Number.isInteger(pct) ? String(pct) : String(pct);
+}
+
+export function parseWeekdayCommissionRates(
+  raw: string | null | undefined,
+): WeekdayCommissionMap {
+  if (!raw || typeof raw !== 'string') return {};
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '{}') return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const out: WeekdayCommissionMap = {};
+  for (const day of WEEKDAY_COMMISSION_DAYS) {
+    if (!Object.prototype.hasOwnProperty.call(parsed, day.key)) continue;
+    const val = (parsed as Record<string, unknown>)[day.key];
+    if (val === null || val === undefined || val === '') continue;
+    if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 1) continue;
+    out[day.key] = roundCommissionRate(val);
+  }
+  return out;
+}
+
+export function serializeWeekdayCommissionRates(map: WeekdayCommissionMap): string {
+  const canonical: Record<string, number> = {};
+  for (const day of WEEKDAY_COMMISSION_DAYS) {
+    const val = map[day.key];
+    if (val === undefined || val === null || !Number.isFinite(val)) continue;
+    canonical[day.key] = roundCommissionRate(val);
+  }
+  return JSON.stringify(canonical);
+}
+
+function validateAndNormalizeWeekdayCommission(
+  raw: string,
+): { ok: true; normalized: string } | { ok: false; message: string } {
+  const trimmed = (raw ?? '').trim();
+  if (trimmed === '') return { ok: true, normalized: '{}' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { ok: false, message: BOOKING_WEEKDAY_COMMISSION_INVALID_MSG };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, message: BOOKING_WEEKDAY_COMMISSION_INVALID_MSG };
+  }
+  const obj = parsed as Record<string, unknown>;
+  for (const k of Object.keys(obj)) {
+    if (!WEEKDAY_ALLOWED_KEYS.has(k)) {
+      return {
+        ok: false,
+        message: `Khóa thứ "${k}" không hợp lệ. Chỉ chấp nhận 0..6 (0=Chủ nhật, 1=Thứ 2..6=Thứ 7).`,
+      };
+    }
+    const val = obj[k];
+    if (val === null || val === undefined || val === '') continue;
+    if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 1) {
+      const label = WEEKDAY_LABEL_BY_KEY[k] ?? k;
+      return {
+        ok: false,
+        message: `Mức phí của ${label} phải nằm trong khoảng 0% đến 100%.`,
+      };
+    }
+  }
+  const canonical: Record<string, number> = {};
+  for (const day of WEEKDAY_COMMISSION_DAYS) {
+    if (!Object.prototype.hasOwnProperty.call(obj, day.key)) continue;
+    const val = obj[day.key];
+    if (val === null || val === undefined || val === '') continue;
+    canonical[day.key] = roundCommissionRate(val as number);
+  }
+  return { ok: true, normalized: JSON.stringify(canonical) };
+}
+
 const canonicalDigits = (v: string): string | null =>
   /^\d{1,15}$/.test(v) ? String(Number(v)) : null;
 
@@ -57,6 +163,10 @@ export function normalizeConfigValue(key: string, value: string): string {
     const trimmed = (value ?? '').trim();
     return canonicalDigits(trimmed) ?? trimmed;
   }
+  if (key === BOOKING_WEEKDAY_COMMISSION_RATE_KEY) {
+    const res = validateAndNormalizeWeekdayCommission(value);
+    return res.ok ? res.normalized : (value ?? '').trim();
+  }
   if (!MAP_STYLE_KEY_RE.test(key)) return value;
   return value.trim();
 }
@@ -75,6 +185,10 @@ export function validateConfigValue(key: string, value: string): string | null {
       return DRIVER_COMPLETE_RADIUS_INVALID_MSG;
     }
     return null;
+  }
+  if (key === BOOKING_WEEKDAY_COMMISSION_RATE_KEY) {
+    const res = validateAndNormalizeWeekdayCommission(value);
+    return res.ok ? null : res.message;
   }
   if (!MAP_STYLE_KEY_RE.test(key)) return null;
 
