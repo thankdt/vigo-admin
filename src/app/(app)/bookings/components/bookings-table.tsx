@@ -49,7 +49,7 @@ import { getBookings, updateBookingStatus, getAvailableDrivers, reassignBooking,
 import { BookingDetail, CustomerCallBadge } from './booking-detail';
 import { MacroRuleBadge, MacroRuleQuickEditDialog } from './macro-rule-quick-edit-dialog';
 import { buildTripPassText } from './booking-pass-utils';
-import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge } from './booking-shared';
+import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge, TipBadge } from './booking-shared';
 import { VoidBookingDialog } from './void-booking-dialog';
 import type { Route } from '@/lib/types';
 import {
@@ -1233,6 +1233,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                     <TableCell data-label="Giá cước" className="tabular-nums">
                       <div className="flex flex-col gap-1 items-start">
                         <span className="max-xl:font-semibold">{new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(booking.price)}</span>
+                        <TipBadge tipAmount={booking.tipAmount} />
                         {booking.priceBreakdown?.macroRuleId != null && (
                           <MacroRuleBadge
                             ruleId={Number(booking.priceBreakdown.macroRuleId)}

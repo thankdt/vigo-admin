@@ -372,5 +372,42 @@ describe('CreateBookingDialog — hiển thị km điểm đầu đến điểm 
       { timeout: 2000 },
     );
   });
+
+  it('nhập / chọn nhanh Tiền típ hiển thị ở tổng ước tính và gửi tipAmount khi tạo chuyến', async () => {
+    const user = userEvent.setup();
+    vi.mocked(estimateTripPrice).mockResolvedValue({
+      price: 250000,
+      finalPrice: 270000,
+      distanceKm: 28.4,
+    });
+    vi.mocked(createAgentBooking).mockResolvedValue({ id: 'bk-tip-created' } as any);
+
+    render(
+      <CreateBookingDialog
+        onSuccess={() => {}}
+        mode="agent"
+        open={true}
+        initial={{
+          ...sampleInitial,
+          sourceBookingId: 'src-tip-1',
+          isScheduled: true,
+          scheduledFrom: '2029-12-01T10:00',
+          scheduledTo: '2029-12-01T11:00',
+        }}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('270.000 đ')).toBeInTheDocument(), { timeout: 2000 });
+
+    await user.click(screen.getByRole('button', { name: '+50.000₫' }));
+    expect(screen.getByText(/\+ Tiền típ tài xế: 50\.000 đ/)).toBeInTheDocument();
+    expect(screen.getByText(/tổng thu 320\.000 đ/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tạo chuyến' }));
+    await waitFor(() => expect(createAgentBooking).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createAgentBooking).mock.calls[0][0]).toMatchObject({
+      tipAmount: 50000,
+    });
+  });
 });
 

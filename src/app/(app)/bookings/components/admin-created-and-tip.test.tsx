@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { AdminCreatedBadge, isBookingAdminCreated } from './booking-shared';
+import { AdminCreatedBadge, isBookingAdminCreated, TipBadge } from './booking-shared';
 import { PriceBreakdownCard } from './booking-detail';
 import type { Booking } from '@/lib/types';
 
@@ -76,5 +76,16 @@ describe('PriceBreakdownCard — hiển thị Tiền típ tài xế (#17)', () =
     );
     expect(screen.queryByText('Tổng tài xế thu')).not.toBeInTheDocument();
     expect(screen.getByText('Tài xế thu tiền mặt (tiền típ)')).toBeInTheDocument();
+  });
+
+  it('TipBadge hiện +Típ X₫ khi tipAmount > 0 và ẩn khi 0 / null / undefined', () => {
+    const { rerender, container } = render(<TipBadge tipAmount={50000} />);
+    expect(screen.getByText('+Típ 50.000₫')).toBeInTheDocument();
+
+    rerender(<TipBadge tipAmount={0} />);
+    expect(container.textContent).toBe('');
+
+    rerender(<TipBadge tipAmount={null} />);
+    expect(container.textContent).toBe('');
   });
 });
