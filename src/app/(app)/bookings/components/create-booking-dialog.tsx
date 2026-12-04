@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Loader2, Plus, Phone, User, Users, MapPin, Car, Clock, Calculator, CheckCircle2, UserPlus, Search, X, Ticket, ArrowUpDown, ArrowLeftRight, Receipt, Route } from 'lucide-react';
+import { Loader2, Plus, Phone, User, Users, MapPin, Car, Clock, Calculator, CheckCircle2, UserPlus, Search, X, Ticket, ArrowUpDown, ArrowLeftRight, Receipt, Route, Coins } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -170,6 +170,9 @@ export function CreateBookingDialog({
   const [isCustomPrice, setIsCustomPrice] = React.useState(false);
   const [customPriceStr, setCustomPriceStr] = React.useState('');
 
+  // Tiền típ thêm cho tài xế (tuỳ chọn, 0% hoa hồng/thuế, tối đa 1.000.000₫)
+  const [tipAmountStr, setTipAmountStr] = React.useState('');
+
   // Thông tin xuất hoá đơn VAT riêng cho chuyến (cổng đặt hộ & admin tạo chuyến).
   // Mặc định tắt → xuất dạng Khách lẻ / Bán cho người tiêu dùng.
   const [needVat, setNeedVat] = React.useState(false);
@@ -194,6 +197,21 @@ export function CreateBookingDialog({
     if (!customPriceStr) return 0;
     return Number(customPriceStr.replace(/\D/g, '')) || 0;
   }, [customPriceStr]);
+
+  const handleTipAmountChange = (raw: string) => {
+    const cleanDigits = raw.replace(/\D/g, '');
+    if (!cleanDigits) {
+      setTipAmountStr('');
+      return;
+    }
+    const num = Number(cleanDigits);
+    setTipAmountStr(num.toLocaleString('vi-VN'));
+  };
+
+  const parsedTipAmount = React.useMemo(() => {
+    if (!tipAmountStr) return 0;
+    return Number(tipAmountStr.replace(/\D/g, '')) || 0;
+  }, [tipAmountStr]);
 
   // Promotion (voucher) — optional. Applied to both the estimate and the
   // created booking. Changing it invalidates a stale estimate.
@@ -453,6 +471,7 @@ export function CreateBookingDialog({
     setVoucherDropped(false);
     setIsCustomPrice(false);
     setCustomPriceStr('');
+    setTipAmountStr('');
     setNeedVat(false);
     setVatCompanyName('');
     setVatTaxCode('');
@@ -489,6 +508,7 @@ export function CreateBookingDialog({
     setSelectedDriverId(null);
     setDriverSearch('');
     setIncludeBusy(false);
+    setTipAmountStr('');
     clearEstimate();
     setSelectedPromotionId(null);
     setPendingPromotionId(initial.promotionId);
@@ -686,6 +706,20 @@ export function CreateBookingDialog({
       customPriceToSend = num;
     }
 
+    // Tiền típ thêm cho tài xế (tuỳ chọn, tối đa 1.000.000₫, 0% hoa hồng/thuế)
+    let tipAmountToSend: number | undefined = undefined;
+    if (parsedTipAmount > 0) {
+      if (parsedTipAmount > 1_000_000) {
+        toast({
+          variant: 'destructive',
+          title: 'Tiền típ không hợp lệ',
+          description: 'Tiền típ cho tài xế tối đa là 1.000.000₫.',
+        });
+        return;
+      }
+      tipAmountToSend = parsedTipAmount;
+    }
+
     // Thông tin xuất hoá đơn VAT (nếu bật) — bắt buộc đủ Tên đơn vị + MST + Địa chỉ (chuẩn MISA D5)
     if (needVat) {
       if (!vatCompanyName.trim() || !vatTaxCode.trim() || !vatCompanyAddress.trim()) {
@@ -766,6 +800,7 @@ export function CreateBookingDialog({
           : {}),
         promotionId: selectedPromotionId ?? undefined,
         customPrice: customPriceToSend,
+        tipAmount: tipAmountToSend,
         vatInfo: needVat
           ? {
               companyName: vatCompanyName.trim(),
@@ -1347,6 +1382,11 @@ export function CreateBookingDialog({
                     )}
                   </div>
                 )}
+                {parsedTipAmount > 0 && (
+                  <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    + Tiền típ tài xế: {fmtVnd(parsedTipAmount)} đ (tổng thu {fmtVnd(priceEstimate + parsedTipAmount)} đ)
+                  </div>
+                )}
                 {estimateSavings > 0 ? (
                   <div className="text-xs font-medium text-green-600 dark:text-green-400">Đã giảm {fmtVnd(estimateSavings)} đ</div>
                 ) : selectedPromotionId != null ? (
@@ -1436,6 +1476,56 @@ export function CreateBookingDialog({
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Tiền típ thêm cho tài xế (tuỳ chọn) */}
+          <div className="space-y-2.5 rounded-lg border p-3 bg-muted/20">
+            <div className="space-y-0.5">
+              <Label htmlFor="cb-tip-amount-input" className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                <Coins className="h-4 w-4 text-amber-600" />
+                Tiền típ thêm cho tài xế (tuỳ chọn)
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                100% chuyển cho tài xế (0% hoa hồng, 0% thuế) — giúp dễ có tài xế nhận chuyến hơn.
+              </p>
+            </div>
+            <div className="relative">
+              <Input
+                id="cb-tip-amount-input"
+                inputMode="numeric"
+                placeholder="0"
+                value={tipAmountStr}
+                onChange={(e) => handleTipAmountChange(e.target.value)}
+                className={cn(
+                  'font-semibold pr-10',
+                  parsedTipAmount > 1_000_000 && 'border-destructive text-destructive focus-visible:ring-destructive'
+                )}
+              />
+              <span className="absolute right-3 top-2.5 text-sm font-semibold text-muted-foreground">₫</span>
+            </div>
+            {parsedTipAmount > 1_000_000 && (
+              <p className="text-xs text-destructive font-medium">
+                Tiền típ tối đa là 1.000.000₫.
+              </p>
+            )}
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <span className="text-[11px] text-muted-foreground mr-1">Chọn nhanh:</span>
+              {[0, 20000, 50000, 100000].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => setTipAmountStr(amt === 0 ? '' : amt.toLocaleString('vi-VN'))}
+                  className={cn(
+                    'text-xs px-2 py-0.5 rounded border transition-colors',
+                    parsedTipAmount === amt
+                      ? 'border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-semibold'
+                      : 'border-muted-foreground/30 hover:bg-muted text-muted-foreground'
+                  )}
+                >
+                  {amt === 0 ? 'Không típ' : `+${amt.toLocaleString('vi-VN')}₫`}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Xuất hoá đơn VAT cho khách (cổng đặt hộ & admin tạo chuyến) */}

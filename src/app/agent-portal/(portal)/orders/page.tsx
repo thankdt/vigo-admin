@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { listAgentBookings, cancelAgentBooking, downloadBookingContractPdf, AgentBooking } from '@/lib/api';
 import { agentCommissionDisplay } from '@/lib/agent-commission-display';
+import { TipBadge } from '@/app/(app)/bookings/components/booking-shared';
 import { RefreshCw, Loader2, MapPin, XCircle, FileText, Receipt } from 'lucide-react';
 
 // Đủ 14 trạng thái BookingStatus backend có thể trả (raw), nhìn từ góc ĐẠI LÝ — nhãn rõ ràng, không
@@ -150,6 +151,7 @@ export default function AgentOrdersPage() {
                   </div>
                   <div className="text-right shrink-0 space-y-1">
                     <div className="text-sm font-semibold">{fmtVnd(b.finalPrice)}</div>
+                    <TipBadge tipAmount={b.tipAmount} />
                     {/* Hoa hồng LUÔN hiện: hoàn thành → số THẬT (xanh); đang chạy khách thật → "dự kiến ~";
                         không phát sinh (tự đặt/huỷ/dưới mức) → "0₫" kèm lý do — không để trống. */}
                     {c.tone === 'earned' ? (

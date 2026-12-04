@@ -1411,6 +1411,8 @@ export async function createAdminBooking(data: {
   promotionId?: number;
   /** Giá cước tự cấu hình (đã bao gồm thuế VAT, tối thiểu 150.000₫) */
   customPrice?: number;
+  /** Tiền típ thêm cho tài xế (VNĐ, 0% hoa hồng/thuế, tối đa 1.000.000₫) */
+  tipAmount?: number;
   /** Thông tin xuất hoá đơn VAT riêng cho chuyến (tuỳ chọn; bỏ trống = xuất dạng Khách lẻ) */
   vatInfo?: {
     companyName?: string;
@@ -1453,6 +1455,8 @@ export async function createAgentBooking(data: {
   promotionId?: number;
   /** Giá cước tự cấu hình (đã bao gồm thuế VAT, tối thiểu 150.000₫) */
   customPrice?: number;
+  /** Tiền típ thêm cho tài xế (VNĐ, 0% hoa hồng/thuế, tối đa 1.000.000₫) */
+  tipAmount?: number;
   /** Thông tin xuất hoá đơn VAT riêng cho chuyến đặt hộ (tuỳ chọn; bỏ trống = xuất dạng Khách lẻ) */
   vatInfo?: {
     companyName?: string;
@@ -3267,6 +3271,7 @@ export type AgentBooking = {
   pickupAddress: { address?: string } | null;
   dropoffAddress: { address?: string } | null;
   finalPrice: number | null;
+  tipAmount?: number | null;
   agentCommissionAmount: number | null;
   agentCommissionPercent: number | null;
   // Hoa hồng "dự kiến" cho đơn CHƯA hoàn thành (null nếu đã có số thật / không phát sinh). additive.
