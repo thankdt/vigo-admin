@@ -141,7 +141,7 @@ export default function HtxPortalLayout({ children }: { children: React.ReactNod
             <span className="text-base">HTX</span>
           </Link>
         </header>
-        <div className="mx-auto w-full max-w-7xl min-w-0 p-3 sm:p-6">{children}</div>
+        <div className="mx-auto w-full max-w-[1680px] flex-1 min-w-0 p-3 sm:p-4 lg:p-6">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   );

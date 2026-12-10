@@ -110,7 +110,7 @@ describe('HtxLinkedDriversPage', () => {
   });
 
   it('gọi htxListDrivers với scope=linked và hiển thị cột HTX gốc + khung mẫu hợp đồng', async () => {
-    render(<HtxLinkedDriversPage />);
+    const { container } = render(<HtxLinkedDriversPage />);
 
     expect(screen.getByRole('heading', { name: 'Tài xế liên kết' })).toBeInTheDocument();
 
@@ -124,6 +124,11 @@ describe('HtxLinkedDriversPage', () => {
     expect(screen.getByText('HTX gốc')).toBeInTheDocument();
     expect(screen.getByText('HTX Vận Tải Hà Thành')).toBeInTheDocument();
     expect(await screen.findByText('Mau_HD_Anh_Minh.pdf')).toBeInTheDocument();
+
+    // Responsive check: stackBelow="2xl" & action cell is NOT sticky-overlapping the Contract column
+    expect(container.querySelector('table[data-stack="2xl"]')).not.toBeNull();
+    const actionCell = container.querySelector('td[data-card="actions"]');
+    expect(actionCell?.className ?? '').not.toContain('sticky');
   });
 
   it('khoá nút Duyệt khi tài xế liên kết chưa nộp hợp đồng đã ký', async () => {

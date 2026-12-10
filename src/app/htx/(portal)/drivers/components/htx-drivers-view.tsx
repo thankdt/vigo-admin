@@ -9,8 +9,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  STICKY_ACTION_HEAD_CLASS,
-  STICKY_ACTION_CELL_CLASS,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -77,26 +75,26 @@ const formatCurrency = (n: number) =>
 const statusBadge = (driver: Pick<HtxDriverRow, 'status' | 'presence' | 'isActive' | 'isBanned'>) => {
   if (driver.isBanned) {
     return (
-      <Badge variant="destructive" className="gap-1">
-        <Ban className="h-3 w-3" />
+      <Badge variant="destructive" className="gap-1 whitespace-nowrap">
+        <Ban className="h-3 w-3 shrink-0" />
         Đã khoá
       </Badge>
     );
   }
   if (!driver.isActive) {
-    return <Badge variant="secondary">Tạm dừng</Badge>;
+    return <Badge variant="secondary" className="whitespace-nowrap">Tạm dừng</Badge>;
   }
   const state = driverOnlineState(driver.status, driver.presence);
   switch (state) {
     case 'online':
-      return <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">Sẵn sàng</Badge>;
+      return <Badge className="whitespace-nowrap bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">Sẵn sàng</Badge>;
     case 'busy':
-      return <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">Đang chở khách</Badge>;
+      return <Badge className="whitespace-nowrap bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">Đang chở khách</Badge>;
     case 'idle':
       return (
         <Badge
           title={DRIVER_ONLINE_HINT.idle}
-          className="bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-400"
+          className="whitespace-nowrap bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-400"
         >
           Chờ tín hiệu
         </Badge>
@@ -105,19 +103,19 @@ const statusBadge = (driver: Pick<HtxDriverRow, 'status' | 'presence' | 'isActiv
       return (
         <Badge
           title={DRIVER_ONLINE_HINT.stale}
-          className="bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-400"
+          className="whitespace-nowrap bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-400"
         >
           Mất kết nối
         </Badge>
       );
     case 'unknown':
       return (
-        <Badge title={DRIVER_ONLINE_HINT.unknown} variant="outline">
+        <Badge title={DRIVER_ONLINE_HINT.unknown} variant="outline" className="whitespace-nowrap">
           Không rõ
         </Badge>
       );
     default:
-      return <Badge variant="secondary">Ngoại tuyến</Badge>;
+      return <Badge variant="secondary" className="whitespace-nowrap">Ngoại tuyến</Badge>;
   }
 };
 
@@ -344,7 +342,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
     }
   };
 
-  const columnCount = isLinkedView ? 11 : 10;
+  const columnCount = isLinkedView ? 7 : 6;
 
   return (
     <div className="space-y-6">
@@ -462,7 +460,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
       )}
 
       <Tabs value={tab} onValueChange={onTabChange}>
-        <TabsList>
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
           <TabsTrigger value="all">Tất cả</TabsTrigger>
           <TabsTrigger value="unsubmitted">Chưa nộp hồ sơ</TabsTrigger>
           <TabsTrigger value="pending">Chờ duyệt</TabsTrigger>
@@ -471,8 +469,13 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
         </TabsList>
       </Tabs>
 
-      <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2', isLinkedView ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
-        <div className="relative">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-2.5 sm:grid-cols-2',
+          isLinkedView ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+        )}
+      >
+        <div className={cn('relative', isLinkedView && 'sm:col-span-2 xl:col-span-1')}>
           <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
@@ -539,21 +542,17 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
         </div>
       )}
 
-      <Card>
-        <Table stackBelow="xl">
+      <Card className="overflow-hidden">
+        <Table stackBelow="2xl">
           <TableHeader>
             <TableRow>
               <TableHead>Tài xế</TableHead>
-              <TableHead>Số điện thoại</TableHead>
               {isLinkedView && <TableHead>HTX gốc</TableHead>}
               <TableHead>Hồ sơ duyệt</TableHead>
-              <TableHead className="text-right">Số chuyến</TableHead>
-              <TableHead className="text-right">Thu nhập</TableHead>
-              <TableHead className="text-right">Thuế TNCN</TableHead>
+              <TableHead className="text-center">Hợp đồng</TableHead>
+              <TableHead className="text-right">Chuyến · Thu nhập</TableHead>
               <TableHead>Trạng thái</TableHead>
-              <TableHead>Ngày tạo</TableHead>
-              <TableHead className="text-center">Hợp đồng HTX</TableHead>
-              <TableHead className={cn(STICKY_ACTION_HEAD_CLASS, 'text-right')}>Hoạt động</TableHead>
+              <TableHead className="text-right">Hoạt động</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -586,23 +585,28 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                     className="cursor-pointer hover:bg-muted/40"
                     onClick={openProfile}
                   >
-                    <TableCell data-card="header">
+                    <TableCell data-card="header" className="min-w-[200px]">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           openProfile();
                         }}
-                        className="flex items-center gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                        className="flex items-center gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md max-w-full"
                       >
-                        <Avatar className="h-8 w-8">
+                        <Avatar className="h-9 w-9 shrink-0">
                           {d.avatar ? <AvatarImage src={getImageUrl(d.avatar)} /> : null}
                           <AvatarFallback>{(d.fullName ?? '?').slice(0, 1).toUpperCase()}</AvatarFallback>
                         </Avatar>
-                        <div>
-                          <div className="font-medium text-primary hover:underline">{d.fullName ?? '—'}</div>
+                        <div className="min-w-0">
+                          <div className="font-medium text-primary hover:underline xl:truncate xl:max-w-[210px]" title={d.fullName ?? undefined}>
+                            {d.fullName ?? '—'}
+                          </div>
+                          <div className="text-xs text-muted-foreground tabular-nums">
+                            {d.phone ?? '—'}
+                          </div>
                           {d.vehicleRegistration?.plateNumber && (
-                            <div className="text-xs text-muted-foreground">
+                            <div className="text-xs text-muted-foreground whitespace-nowrap">
                               {d.vehicleRegistration.plateNumber}
                               {d.vehicleRegistration.seats ? ` · ${d.vehicleRegistration.seats} chỗ` : ''}
                             </div>
@@ -610,13 +614,12 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                         </div>
                       </button>
                     </TableCell>
-                    <TableCell data-label="Số điện thoại">{d.phone ?? '—'}</TableCell>
                     {isLinkedView && (
                       <TableCell data-label="HTX gốc">
                         {d.originalTransportCompanyName ? (
-                          <div className="flex items-center gap-1.5 text-sm">
+                          <div className="flex items-center gap-1.5 text-sm min-w-0">
                             <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                            <span className="max-w-[200px] truncate" title={d.originalTransportCompanyName}>
+                            <span className="xl:max-w-[190px] xl:truncate" title={d.originalTransportCompanyName}>
                               {d.originalTransportCompanyName}
                             </span>
                           </div>
@@ -629,32 +632,23 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                       data-label="Hồ sơ duyệt"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-col items-start gap-1">
                         <HtxApprovalBadge driver={d} />
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2 text-xs gap-1"
+                          className="h-6 px-1.5 -ml-1.5 text-xs text-muted-foreground hover:text-foreground gap-1 whitespace-nowrap"
                           onClick={openProfile}
                         >
-                          <Eye className="h-3.5 w-3.5" />
+                          <Eye className="h-3.5 w-3.5 shrink-0" />
                           Xem hồ sơ
                         </Button>
                       </div>
                     </TableCell>
-                    <TableCell data-label="Số chuyến" className="text-right tabular-nums">{d.tripCount}</TableCell>
-                    <TableCell data-label="Thu nhập" className="text-right tabular-nums font-medium">{formatCurrency(d.lifetimeIncome ?? 0)}</TableCell>
-                    <TableCell data-label="Thuế TNCN" className="text-right tabular-nums text-amber-700 dark:text-amber-400">{formatCurrency(d.lifetimeTax ?? 0)}</TableCell>
-                    <TableCell data-label="Trạng thái">{statusBadge(d)}</TableCell>
-                    <TableCell data-label="Ngày tạo">
-                      <span className="text-sm text-muted-foreground">
-                        {new Date(d.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}
-                      </span>
-                    </TableCell>
                     <TableCell
-                      data-label="Hợp đồng HTX"
-                      className="text-center"
+                      data-label="Hợp đồng"
+                      className="text-center whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {isLinkedView ? (
@@ -662,81 +656,98 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50"
+                            className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50 whitespace-nowrap"
                             onClick={openProfile}
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
                             Đã nộp ({d.linkedContractFiles?.length || 1} tệp)
                           </Button>
                         ) : (
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-xs border-amber-400 text-amber-700 dark:text-amber-400 gap-1 hover:bg-amber-50"
+                            className="h-7 text-xs border-amber-400 text-amber-700 dark:text-amber-400 gap-1 hover:bg-amber-50 whitespace-nowrap"
                             onClick={openProfile}
                           >
-                            <Upload className="h-3.5 w-3.5" />
+                            <Upload className="h-3.5 w-3.5 shrink-0" />
                             Chưa nộp HĐ
                           </Button>
                         )
                       ) : d.htxApprovalStatus === 'PENDING_HTX' ? (
                         <Button
                           size="sm"
-                          className="bg-amber-600 hover:bg-amber-700 text-white h-7 text-xs gap-1 shadow-sm"
+                          className="bg-amber-600 hover:bg-amber-700 text-white h-7 text-xs gap-1 shadow-sm whitespace-nowrap"
                           onClick={() => {
                             setSelectedContractDriver(d);
                             setIsContractOpen(true);
                           }}
                         >
-                          <FileText className="h-3.5 w-3.5" />
+                          <FileText className="h-3.5 w-3.5 shrink-0" />
                           Ký ICA
                         </Button>
                       ) : d.htxApprovalStatus === 'HTX_APPROVED' ? (
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50"
+                          className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50 whitespace-nowrap"
                           onClick={() => {
                             setSelectedContractDriver(d);
                             setIsContractOpen(true);
                           }}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
                           Đã ký ICA
                         </Button>
                       ) : d.htxApprovalStatus === 'HTX_REJECTED' ? (
-                        <Badge variant="outline" className="border-red-400 text-red-600 text-xs">
+                        <Badge variant="outline" className="border-red-400 text-red-600 text-xs whitespace-nowrap">
                           Từ chối
                         </Badge>
                       ) : (
-                        <span className="text-xs text-muted-foreground">Chưa nộp</span>
+                        <span className="text-xs text-muted-foreground whitespace-nowrap">Chưa nộp</span>
                       )}
+                    </TableCell>
+                    <TableCell data-label="Chuyến · Thu nhập" className="text-right tabular-nums whitespace-nowrap">
+                      <div className="font-medium">
+                        {d.tripCount} chuyến · {formatCurrency(d.lifetimeIncome ?? 0)}
+                      </div>
+                      <div className="text-xs text-amber-700 dark:text-amber-400">
+                        Thuế: {formatCurrency(d.lifetimeTax ?? 0)}
+                      </div>
+                    </TableCell>
+                    <TableCell data-label="Trạng thái" className="whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1">
+                        {statusBadge(d)}
+                        <span className="text-[11px] text-muted-foreground tabular-nums">
+                          {new Date(d.createdAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell
                       data-card="actions"
-                      className={cn(STICKY_ACTION_CELL_CLASS, 'text-right whitespace-nowrap')}
+                      className="text-right whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center justify-end gap-2">
                         {!d.isBanned ? (
                           <>
-                            <span className={`text-xs ${d.isActive ? 'text-green-600' : 'text-muted-foreground'}`}>
+                            <span className={cn('text-xs inline xl:hidden 2xl:inline', d.isActive ? 'text-green-600' : 'text-muted-foreground')}>
                               {d.isActive ? 'Đang hoạt động' : 'Tạm dừng'}
                             </span>
                             <Switch
                               checked={d.isActive}
                               disabled={pendingId === d.id}
                               onCheckedChange={() => handleToggle(d)}
+                              title={d.isActive ? 'Đang hoạt động — bấm để tạm dừng' : 'Tạm dừng — bấm để kích hoạt'}
                               aria-label={d.isActive ? `Tạm dừng ${d.fullName ?? 'tài xế'}` : `Kích hoạt ${d.fullName ?? 'tài xế'}`}
                             />
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive whitespace-nowrap"
                               onClick={() => setBanTarget(d)}
                               title="Khoá tài khoản"
                             >
-                              <Ban className="mr-1 h-3.5 w-3.5" />
+                              <Ban className="mr-1 h-3.5 w-3.5 shrink-0" />
                               Khoá
                             </Button>
                           </>
@@ -744,16 +755,16 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-xs"
+                            className="h-7 px-2 text-xs whitespace-nowrap"
                             onClick={() => setUnbanTarget(d)}
                             title="Mở khoá tài khoản"
                           >
-                            <LockOpen className="mr-1 h-3.5 w-3.5" />
+                            <LockOpen className="mr-1 h-3.5 w-3.5 shrink-0" />
                             Mở khoá
                           </Button>
                         ) : (
                           <span
-                            className="text-xs text-muted-foreground"
+                            className="text-xs text-muted-foreground whitespace-nowrap"
                             title="Tài khoản do quản trị viên hoặc hệ thống khoá"
                           >
                             Khoá bởi hệ thống

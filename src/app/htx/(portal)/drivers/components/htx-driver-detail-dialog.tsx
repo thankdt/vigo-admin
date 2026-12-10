@@ -117,17 +117,17 @@ export function HtxApprovalBadge({
   switch (state) {
     case 'approved':
       return (
-        <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
+        <Badge className="whitespace-nowrap bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
           Đã duyệt
         </Badge>
       );
     case 'rejected':
-      return <Badge variant="destructive">Từ chối</Badge>;
+      return <Badge variant="destructive" className="whitespace-nowrap">Từ chối</Badge>;
     case 'unsubmitted':
-      return <Badge variant="outline">Chưa nộp hồ sơ</Badge>;
+      return <Badge variant="outline" className="whitespace-nowrap">Chưa nộp hồ sơ</Badge>;
     default:
       return (
-        <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
+        <Badge className="whitespace-nowrap bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
           Chờ duyệt
         </Badge>
       );
