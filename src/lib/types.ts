@@ -117,6 +117,9 @@ export type TransportCompany = {
   address?: string | null;
   htxHotline?: string | null;
   accountingHotline?: string | null;
+  contractTemplateUrl?: string | null;
+  contractTemplateName?: string | null;
+  contractTemplateUpdatedAt?: string | null;
   driverCount?: number;
   linkedDriverCount?: number;
   pendingLinkedDriverCount?: number;
@@ -246,6 +249,9 @@ export type Driver = {
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: any;
+  linkedContractFiles?: string[] | null;
+  linkedContractUploadedAt?: string | null;
+  linkedContractUploadedBy?: string | null;
 }
 
 export type BookingStatus = 'CREATED' | 'SEARCHING' | 'PROCESSING' | 'PENDING_MATCHING' | 'ACCEPTED' | 'ARRIVED' | 'PICKED_UP' | 'COMPLETED' | 'CANCELLED' | 'DELIVERY_FAILED' | 'SCHEDULED' | 'DELAYED_WAITING';

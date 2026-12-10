@@ -36,6 +36,10 @@ import {
   CheckCircle2,
   Download,
   UserRound,
+  Upload,
+  FileText,
+  ExternalLink,
+  Copy,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -44,11 +48,14 @@ import {
   updateTransportCompany,
   deleteTransportCompany,
   assignTransportCompanyOwner,
+  adminUploadContractTemplate,
+  adminDeleteContractTemplate,
   getDrivers,
   getTransportCompanyStats,
   type CompanyStats,
   type HtxDashboardRange,
 } from '@/lib/api';
+import { getImageUrl } from '@/lib/utils';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import type { TransportCompany, Driver } from '@/lib/types';
@@ -139,6 +146,13 @@ export function TransportCompaniesTable() {
   const [formOpen, setFormOpen] = React.useState(false);
   const [formData, setFormData] = React.useState<FormData>(emptyForm);
   const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [editingTemplateInfo, setEditingTemplateInfo] = React.useState<{
+    url: string | null;
+    name: string | null;
+    updatedAt: string | null;
+  }>({ url: null, name: null, updatedAt: null });
+  const [uploadingTemplate, setUploadingTemplate] = React.useState(false);
+  const adminTemplateInputRef = React.useRef<HTMLInputElement | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
 
   // Delete dialog
@@ -314,12 +328,18 @@ export function TransportCompaniesTable() {
 
   const openCreateForm = () => {
     setEditingId(null);
+    setEditingTemplateInfo({ url: null, name: null, updatedAt: null });
     setFormData(emptyForm);
     setFormOpen(true);
   };
 
   const openEditForm = (company: TransportCompany) => {
     setEditingId(company.id);
+    setEditingTemplateInfo({
+      url: company.contractTemplateUrl ?? null,
+      name: company.contractTemplateName ?? null,
+      updatedAt: company.contractTemplateUpdatedAt ?? null,
+    });
     setFormData({
       name: company.name,
       ownerName: company.ownerName || '',
@@ -728,14 +748,115 @@ export function TransportCompaniesTable() {
               />
             </div>
             {editingId && (
-              <div className="flex items-center justify-between">
-                <Label htmlFor="is-active">Trạng thái hoạt động</Label>
-                <Switch
-                  id="is-active"
-                  checked={formData.isActive}
-                  onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
-                />
-              </div>
+              <>
+                <div className="space-y-2 rounded-md border p-3 bg-muted/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-sm font-medium">
+                      <FileText className="h-4 w-4 text-primary" />
+                      Mẫu hợp đồng liên kết
+                    </div>
+                    <input
+                      ref={adminTemplateInputRef}
+                      type="file"
+                      accept=".pdf,.doc,.docx,image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file || !editingId) return;
+                        setUploadingTemplate(true);
+                        try {
+                          const updated = await adminUploadContractTemplate(editingId, file);
+                          setEditingTemplateInfo({
+                            url: updated.contractTemplateUrl,
+                            name: updated.contractTemplateName,
+                            updatedAt: updated.contractTemplateUpdatedAt,
+                          });
+                          toast({ title: 'Đã tải lên mẫu hợp đồng' });
+                          fetchCompanies(searchTerm, currentPage, pageSize);
+                        } catch (err: any) {
+                          toast({ variant: 'destructive', title: 'Lỗi tải mẫu hợp đồng', description: err.message });
+                        } finally {
+                          setUploadingTemplate(false);
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1"
+                      disabled={uploadingTemplate}
+                      onClick={() => adminTemplateInputRef.current?.click()}
+                    >
+                      {uploadingTemplate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                      {editingTemplateInfo.url ? 'Đổi mẫu' : 'Tải mẫu lên'}
+                    </Button>
+                  </div>
+                  {editingTemplateInfo.url ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium">{editingTemplateInfo.name || 'Mẫu hợp đồng'}</span>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-xs gap-1"
+                          onClick={() => window.open(getImageUrl(editingTemplateInfo.url!), '_blank')}
+                        >
+                          <ExternalLink className="h-3 w-3" /> Xem
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs text-destructive hover:text-destructive"
+                          onClick={async () => {
+                            if (!editingId) return;
+                            try {
+                              await adminDeleteContractTemplate(editingId);
+                              setEditingTemplateInfo({ url: null, name: null, updatedAt: null });
+                              toast({ title: 'Đã gỡ mẫu hợp đồng' });
+                              fetchCompanies(searchTerm, currentPage, pageSize);
+                            } catch (err: any) {
+                              toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Chưa tải lên mẫu hợp đồng (PDF / Word / Ảnh).</p>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs gap-1 text-indigo-700 dark:text-indigo-300"
+                    onClick={async () => {
+                      const url = `https://htx.vigogroup.vn/htx/contract-submit?tc=${encodeURIComponent(editingId)}`;
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        toast({ title: 'Đã sao chép link nộp hợp đồng cho tài xế' });
+                      } catch {
+                        toast({ title: 'Link nộp hợp đồng', description: url });
+                      }
+                    }}
+                  >
+                    <Copy className="h-3 w-3" /> Copy link nộp HĐ cho tài xế
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="is-active">Trạng thái hoạt động</Label>
+                  <Switch
+                    id="is-active"
+                    checked={formData.isActive}
+                    onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
+                  />
+                </div>
+              </>
             )}
           </div>
           <DialogFooter>

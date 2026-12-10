@@ -2091,6 +2091,10 @@ export type HtxDriverRow = {
   linkedTransportCompanyId?: string | null;
   isLinkedDriver?: boolean;
   originalTransportCompanyName?: string | null;
+  linkedContractFiles?: string[];
+  linkedContractUploadedAt?: string | null;
+  linkedContractUploadedBy?: string | null;
+  hasLinkedContract?: boolean;
 };
 
 export type HtxDriverDetail = {
@@ -2125,6 +2129,10 @@ export type HtxDriverDetail = {
   linkedTransportCompanyId?: string | null;
   isLinkedDriver?: boolean;
   originalTransportCompanyName?: string | null;
+  linkedContractFiles?: string[];
+  linkedContractUploadedAt?: string | null;
+  linkedContractUploadedBy?: string | null;
+  hasLinkedContract?: boolean;
   createdAt: string;
 };
 
@@ -2194,6 +2202,215 @@ export async function htxGetMe(): Promise<TransportCompany> {
   return unwrap<TransportCompany>(response);
 }
 
+export async function htxUploadContractTemplate(file: File): Promise<{
+  id: string;
+  name: string;
+  contractTemplateUrl: string | null;
+  contractTemplateName: string | null;
+  contractTemplateUpdatedAt: string | null;
+}> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetchWithAuth('/htx/me/contract-template', {
+    method: 'POST',
+    body: formData,
+  });
+  return unwrap(response);
+}
+
+export async function htxDeleteContractTemplate(): Promise<{
+  id: string;
+  contractTemplateUrl: null;
+  contractTemplateName: null;
+  contractTemplateUpdatedAt: null;
+}> {
+  const response = await fetchWithAuth('/htx/me/contract-template', {
+    method: 'DELETE',
+  });
+  return unwrap(response);
+}
+
+export async function htxUploadDriverLinkedContract(
+  driverId: string,
+  files: File[],
+  mode: 'append' | 'replace' = 'append',
+): Promise<HtxDriverDetail> {
+  const formData = new FormData();
+  formData.append('mode', mode);
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract`, {
+    method: 'POST',
+    body: formData,
+  });
+  return unwrap<HtxDriverDetail>(response);
+}
+
+export async function htxDeleteDriverLinkedContract(
+  driverId: string,
+  fileKey?: string,
+): Promise<HtxDriverDetail> {
+  const q = fileKey ? `?key=${encodeURIComponent(fileKey)}` : '';
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract${q}`, {
+    method: 'DELETE',
+  });
+  return unwrap<HtxDriverDetail>(response);
+}
+
+export async function adminUploadContractTemplate(
+  companyId: string,
+  file: File,
+): Promise<{
+  id: string;
+  name: string;
+  contractTemplateUrl: string | null;
+  contractTemplateName: string | null;
+  contractTemplateUpdatedAt: string | null;
+}> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetchWithAuth(`/transport-companies/${companyId}/contract-template`, {
+    method: 'POST',
+    body: formData,
+  });
+  return unwrap(response);
+}
+
+export async function adminDeleteContractTemplate(companyId: string): Promise<void> {
+  await fetchWithAuth(`/transport-companies/${companyId}/contract-template`, {
+    method: 'DELETE',
+  });
+}
+
+export async function adminUploadDriverLinkedContract(
+  driverId: string,
+  files: File[],
+  mode: 'append' | 'replace' = 'append',
+): Promise<{
+  id: string;
+  linkedContractFiles: string[];
+  linkedContractUploadedAt: string | null;
+  linkedContractUploadedBy: string | null;
+  hasLinkedContract: boolean;
+}> {
+  const formData = new FormData();
+  formData.append('mode', mode);
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  const response = await fetchWithAuth(
+    `/transport-companies/admin/drivers/${driverId}/linked-contract`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+  return unwrap(response);
+}
+
+export async function adminDeleteDriverLinkedContract(
+  driverId: string,
+  fileKey?: string,
+): Promise<{
+  id: string;
+  linkedContractFiles: string[];
+  linkedContractUploadedAt: string | null;
+  linkedContractUploadedBy: string | null;
+  hasLinkedContract: boolean;
+}> {
+  const q = fileKey ? `?key=${encodeURIComponent(fileKey)}` : '';
+  const response = await fetchWithAuth(
+    `/transport-companies/admin/drivers/${driverId}/linked-contract${q}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  return unwrap(response);
+}
+
+export type PublicHtxContractTemplate = {
+  id: string;
+  name: string;
+  htxHotline: string | null;
+  contractTemplateUrl: string | null;
+  contractTemplateName: string | null;
+  contractTemplateUpdatedAt: string | null;
+};
+
+export type PublicLinkedContractLookupResult = {
+  maskedName: string;
+  maskedPlate: string | null;
+  requiresPlateVerify: boolean;
+  isApproved: boolean;
+  isBanned: boolean;
+  hasSubmittedContract: boolean;
+  submittedFileCount: number;
+  linkedContractUploadedAt: string | null;
+  htx: PublicHtxContractTemplate;
+};
+
+async function parsePublicApiResponse<T>(response: Response): Promise<T> {
+  let body: any = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const msg =
+      (Array.isArray(body?.message) ? body.message.join(', ') : body?.message) ||
+      body?.error?.message ||
+      `Yêu cầu thất bại (${response.status})`;
+    throw new Error(msg);
+  }
+  return (body && typeof body === 'object' && 'data' in body ? body.data : body) as T;
+}
+
+export async function publicGetHtxContractTemplate(
+  companyId: string,
+): Promise<PublicHtxContractTemplate> {
+  const response = await fetch(
+    `${API_BASE_URL}/htx/public/company/${encodeURIComponent(companyId)}/contract-template`,
+  );
+  return parsePublicApiResponse<PublicHtxContractTemplate>(response);
+}
+
+export async function publicLookupLinkedContractDriver(
+  phone: string,
+): Promise<PublicLinkedContractLookupResult> {
+  const response = await fetch(`${API_BASE_URL}/htx/public/linked-contract/lookup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  return parsePublicApiResponse<PublicLinkedContractLookupResult>(response);
+}
+
+export async function publicSubmitLinkedContract(
+  phone: string,
+  files: File[],
+  plateLast4?: string,
+  mode: 'replace' | 'append' = 'replace',
+): Promise<{
+  fileCount: number;
+  linkedContractUploadedAt: string;
+  htxName: string;
+}> {
+  const formData = new FormData();
+  formData.append('phone', phone);
+  if (plateLast4?.trim()) formData.append('plateLast4', plateLast4.trim());
+  formData.append('mode', mode);
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  const response = await fetch(`${API_BASE_URL}/htx/public/linked-contract/submit`, {
+    method: 'POST',
+    body: formData,
+  });
+  return parsePublicApiResponse(response);
+}
+
 export type HtxDriverListResponse = {
   data: HtxDriverRow[];
   meta: {
@@ -2216,6 +2433,7 @@ export async function htxListDrivers(params: {
   isActive?: 'true' | 'false';
   isBanned?: 'true' | 'false';
   scope?: 'direct' | 'linked' | 'all';
+  hasContract?: 'true' | 'false';
 } = {}): Promise<HtxDriverListResponse> {
   const q = new URLSearchParams({
     page: String(params.page ?? 1),
@@ -2228,6 +2446,7 @@ export async function htxListDrivers(params: {
   if (params.isActive) q.set('isActive', params.isActive);
   if (params.isBanned) q.set('isBanned', params.isBanned);
   if (params.scope) q.set('scope', params.scope);
+  if (params.hasContract) q.set('hasContract', params.hasContract);
   const response = await fetchWithAuth(`/htx/drivers?${q.toString()}`);
   return unwrap<HtxDriverListResponse>(response);
 }
