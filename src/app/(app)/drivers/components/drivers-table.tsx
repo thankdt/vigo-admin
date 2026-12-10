@@ -22,13 +22,13 @@ import {
 import { DriverNoteSelect } from './driver-note-select';
 import { subscribeDriverNotePresets } from './driver-note-presets-cache';
 import { Button } from '@/components/ui/button';
-import { MoreHorizontal, ArrowUpDown, Loader2, CheckCircle, CheckCircle2, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Building2, Handshake, AlertTriangle, Pencil, Check as CheckIcon, X as XIcon, RotateCcw, Ban, LockOpen, Clock, PlayCircle, EyeOff, Eye } from 'lucide-react';
+import { MoreHorizontal, ArrowUpDown, Loader2, CheckCircle, CheckCircle2, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Building2, Handshake, AlertTriangle, Pencil, Check as CheckIcon, X as XIcon, RotateCcw, Ban, LockOpen, Clock, PlayCircle, EyeOff, Eye, Upload, FileText, ExternalLink, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ImageThumbList } from '@/components/ui/image-thumb-list';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
+import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, adminUploadDriverLinkedContract, adminDeleteDriverLinkedContract, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
 import { MultiSelectComboBox } from '@/components/ui/multi-select-combobox';
 import { DriverIssueBadges } from './driver-issue-badges';
 import { DriversFilterBar, EMPTY_FILTERS, hasAnyFilter, type DriverFilters } from './drivers-filter-bar';
@@ -352,6 +352,8 @@ export function DriversTable() {
   const [assignLinkedDriver, setAssignLinkedDriver] = React.useState<Driver | null>(null);
   const [selectedLinkedCompanyId, setSelectedLinkedCompanyId] = React.useState<string>('');
   const [isAssigningLinked, setIsAssigningLinked] = React.useState(false);
+  const [uploadingLinkedContract, setUploadingLinkedContract] = React.useState(false);
+  const adminLinkedContractInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Inline edit name state (in view-driver detail dialog)
   const [editingName, setEditingName] = React.useState(false);
@@ -2074,10 +2076,21 @@ export function DriversTable() {
                 <p className="text-sm text-muted-foreground">Chưa cung cấp</p>
               )}
               {viewDriver.linkedTransportCompany && (
-                <div className="rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 space-y-1">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                    <Handshake className="h-3.5 w-3.5" />
-                    HTX liên kết (đang tiếp nhận hồ sơ & quản lý)
+                <div className="rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      <Handshake className="h-3.5 w-3.5" />
+                      HTX liên kết (đang tiếp nhận hồ sơ & quản lý)
+                    </div>
+                    {(viewDriver.linkedContractFiles?.length ?? 0) > 0 ? (
+                      <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400 text-[11px]">
+                        Đã nộp HĐ ({viewDriver.linkedContractFiles!.length} tệp)
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="border-amber-400 text-amber-700 text-[11px]">
+                        Chưa nộp HĐ
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-sm font-medium">{viewDriver.linkedTransportCompany.name}</p>
                   {(viewDriver.linkedTransportCompany.ownerName || viewDriver.linkedTransportCompany.ownerPhone) && (
@@ -2086,6 +2099,119 @@ export function DriversTable() {
                       {viewDriver.linkedTransportCompany.ownerPhone ? ` · ${viewDriver.linkedTransportCompany.ownerPhone}` : ''}
                     </p>
                   )}
+
+                  {/* Hợp đồng liên kết đã ký (Admin xem & upload hộ) */}
+                  <div className="pt-2 border-t border-indigo-200/70 dark:border-indigo-900/60 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium">Hợp đồng liên kết đã ký</span>
+                      <input
+                        ref={adminLinkedContractInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files ?? []);
+                          e.target.value = '';
+                          if (files.length === 0 || !viewDriver) return;
+                          setUploadingLinkedContract(true);
+                          try {
+                            const updated = await adminUploadDriverLinkedContract(viewDriver.id, files, 'append');
+                            patchDriverRow(viewDriver.id, {
+                              linkedContractFiles: updated.linkedContractFiles,
+                              linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                              linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                            });
+                            setViewDriver((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    linkedContractFiles: updated.linkedContractFiles,
+                                    linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                                    linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                                  }
+                                : prev,
+                            );
+                            toast({ title: 'Đã tải lên hợp đồng liên kết' });
+                          } catch (err: any) {
+                            toast({ variant: 'destructive', title: 'Lỗi tải hợp đồng', description: err.message });
+                          } finally {
+                            setUploadingLinkedContract(false);
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        disabled={uploadingLinkedContract}
+                        onClick={() => adminLinkedContractInputRef.current?.click()}
+                      >
+                        {uploadingLinkedContract ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                        Tải HĐ lên
+                      </Button>
+                    </div>
+                    {(() => {
+                      const files = Array.isArray(viewDriver.linkedContractFiles) ? viewDriver.linkedContractFiles : [];
+                      const imgs = files.filter((k) => !/\.pdf(\?|$)/i.test(k));
+                      const pdfs = files.filter((k) => /\.pdf(\?|$)/i.test(k));
+                      if (files.length === 0) {
+                        return <p className="text-xs text-muted-foreground">Chưa có tệp hợp đồng nào được tải lên.</p>;
+                      }
+                      return (
+                        <div className="space-y-2">
+                          {imgs.length > 0 && (
+                            <ImageThumbList urls={imgs.map((k) => getImageUrl(k))} altPrefix="Hợp đồng liên kết" />
+                          )}
+                          {pdfs.map((key, idx) => (
+                            <div key={key} className="flex items-center justify-between gap-2 rounded border bg-background px-2.5 py-1.5 text-xs">
+                              <span className="flex items-center gap-1.5 truncate">
+                                <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                                Hợp đồng PDF #{idx + 1}
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => window.open(getImageUrl(key), '_blank')}>
+                                  <ExternalLink className="h-3 w-3" /> Xem
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-destructive hover:text-destructive"
+                                  onClick={async () => {
+                                    try {
+                                      const updated = await adminDeleteDriverLinkedContract(viewDriver.id, key);
+                                      patchDriverRow(viewDriver.id, {
+                                        linkedContractFiles: updated.linkedContractFiles,
+                                        linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                                        linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                                      });
+                                      setViewDriver((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              linkedContractFiles: updated.linkedContractFiles,
+                                              linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                                              linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                                            }
+                                          : prev,
+                                      );
+                                      toast({ title: 'Đã xoá tệp hợp đồng' });
+                                    } catch (err: any) {
+                                      toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
               )}
               <div className="flex flex-wrap gap-2 mt-1">

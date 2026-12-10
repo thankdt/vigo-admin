@@ -36,15 +36,24 @@ import {
   LockOpen,
   AlertTriangle,
   Building2,
+  Upload,
+  Copy,
+  ExternalLink,
+  Trash2,
+  MessageSquare,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
   htxBanDriver,
+  htxDeleteContractTemplate,
+  htxGetMe,
   htxListDrivers,
   htxToggleDriverActive,
   htxUnbanDriver,
+  htxUploadContractTemplate,
   type HtxDriverRow,
 } from '@/lib/api';
+import type { TransportCompany } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
 import { HtxContractDialog } from './htx-contract-dialog';
 import { HtxApprovalBadge, HtxDriverDetailDialog } from './htx-driver-detail-dialog';
@@ -58,6 +67,7 @@ type ApprovalTab = 'all' | 'unsubmitted' | 'pending' | 'true' | 'false';
 type OnlineStateFilter = '' | DriverOnlineState;
 type ActiveFilter = '' | 'true' | 'false';
 type BanFilter = '' | 'true' | 'false';
+type ContractFilter = '' | 'true' | 'false';
 
 const formatCurrency = (n: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(n);
@@ -128,6 +138,27 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
   const [onlineStateFilter, setOnlineStateFilter] = React.useState<OnlineStateFilter>('');
   const [activeFilter, setActiveFilter] = React.useState<ActiveFilter>('');
   const [banFilter, setBanFilter] = React.useState<BanFilter>('');
+  const [contractFilter, setContractFilter] = React.useState<ContractFilter>('');
+
+  const [company, setCompany] = React.useState<TransportCompany | null>(null);
+  const [uploadingTemplate, setUploadingTemplate] = React.useState(false);
+  const [deletingTemplate, setDeletingTemplate] = React.useState(false);
+  const templateInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (!isLinkedView || typeof htxGetMe !== 'function') return;
+    let cancelled = false;
+    htxGetMe()
+      .then((c) => {
+        if (!cancelled) setCompany(c);
+      })
+      .catch(() => {
+        /* best-effort */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLinkedView]);
 
   const [selectedContractDriver, setSelectedContractDriver] = React.useState<HtxDriverRow | null>(null);
   const [isContractOpen, setIsContractOpen] = React.useState(false);
@@ -159,7 +190,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
         onlineState: onlineStateFilter || undefined,
         isActive: activeFilter || undefined,
         isBanned: banFilter || undefined,
-        ...(isLinkedView ? { scope: 'linked' } : {}),
+        ...(isLinkedView ? { scope: 'linked', hasContract: contractFilter || undefined } : {}),
       });
       setDrivers(result.data);
       setTotal(result.meta.total);
@@ -170,7 +201,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [page, pageSize, search, tab, onlineStateFilter, activeFilter, banFilter, isLinkedView, toast]);
+  }, [page, pageSize, search, tab, onlineStateFilter, activeFilter, banFilter, contractFilter, isLinkedView, toast]);
 
   React.useEffect(() => {
     const timer = setTimeout(load, 400);
@@ -244,6 +275,75 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
     setPage(1);
   };
 
+  const publicSubmitLink = React.useMemo(() => {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://htx.vigogroup.vn';
+    return company?.id
+      ? `${origin}/htx/contract-submit?tc=${encodeURIComponent(company.id)}`
+      : `${origin}/htx/contract-submit`;
+  }, [company?.id]);
+
+  const handleUploadTemplate = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingTemplate(true);
+    try {
+      const updated = await htxUploadContractTemplate(file);
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              contractTemplateUrl: updated.contractTemplateUrl,
+              contractTemplateName: updated.contractTemplateName,
+              contractTemplateUpdatedAt: updated.contractTemplateUpdatedAt,
+            }
+          : prev,
+      );
+      toast({
+        title: 'Đã tải lên mẫu hợp đồng',
+        description: `Mẫu "${updated.contractTemplateName ?? file.name}" đã sẵn sàng cho tài xế tải về ký.`,
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Không thể tải lên mẫu hợp đồng', description: err.message });
+    } finally {
+      setUploadingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async () => {
+    setDeletingTemplate(true);
+    try {
+      await htxDeleteContractTemplate();
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              contractTemplateUrl: null,
+              contractTemplateName: null,
+              contractTemplateUpdatedAt: null,
+            }
+          : prev,
+      );
+      toast({ title: 'Đã gỡ mẫu hợp đồng' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Không thể gỡ mẫu hợp đồng', description: err.message });
+    } finally {
+      setDeletingTemplate(false);
+    }
+  };
+
+  const handleCopyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title: `Đã sao chép ${label}` });
+    } catch {
+      toast({ variant: 'destructive', title: 'Không thể sao chép', description: text });
+    }
+  };
+
   const columnCount = isLinkedView ? 11 : 10;
 
   return (
@@ -254,10 +354,112 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
         </h1>
         <p className="text-sm text-muted-foreground">
           {isLinkedView
-            ? 'Quản lý hồ sơ tài xế chuyển về qua HTX liên kết — xem hồ sơ chi tiết, duyệt / từ chối, ký hợp đồng ICA, tạm dừng hoặc khoá tài khoản.'
+            ? 'Quản lý hồ sơ tài xế chuyển về qua HTX liên kết — xem hồ sơ chi tiết, kiểm tra hợp đồng đã ký, duyệt / từ chối, tạm dừng hoặc khoá tài khoản.'
             : 'Xem hồ sơ chi tiết, duyệt / từ chối tài xế, ký hợp đồng, tạm dừng hoặc khoá tài khoản từng tài xế.'}
         </p>
       </div>
+
+      {isLinkedView && (
+        <Card className="p-4 border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <FileText className="h-4 w-4 text-indigo-600 shrink-0" />
+                <h2 className="text-sm font-semibold">Mẫu hợp đồng & Link nộp hợp đồng cho tài xế</h2>
+              </div>
+              {company?.contractTemplateUrl ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>
+                    Mẫu hiện tại:{' '}
+                    <span className="font-medium text-foreground">
+                      {company.contractTemplateName || 'Mẫu hợp đồng HTX'}
+                    </span>
+                  </span>
+                  {company.contractTemplateUpdatedAt && (
+                    <span>
+                      · Cập nhật {new Date(company.contractTemplateUpdatedAt).toLocaleDateString('vi-VN')}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Tải lên mẫu hợp đồng (PDF / Word / Ảnh) để tài xế mở link tải về ký và gửi lại ảnh/PDF hợp đồng đã ký trước khi duyệt.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={templateInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleUploadTemplate}
+              />
+              {company?.contractTemplateUrl && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs gap-1.5"
+                    onClick={() => window.open(getImageUrl(company.contractTemplateUrl!), '_blank')}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Xem mẫu
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 text-xs text-destructive hover:text-destructive gap-1"
+                    disabled={deletingTemplate}
+                    onClick={() => void handleDeleteTemplate()}
+                  >
+                    {deletingTemplate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    Gỡ mẫu
+                  </Button>
+                </>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                disabled={uploadingTemplate}
+                onClick={() => templateInputRef.current?.click()}
+              >
+                {uploadingTemplate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                {company?.contractTemplateUrl ? 'Đổi mẫu HĐ' : 'Tải mẫu HĐ lên'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => void handleCopyText(publicSubmitLink, 'link nộp hợp đồng')}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy link gửi tài xế
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() =>
+                  void handleCopyText(
+                    `Chào anh/chị tài xế, để ${company?.name || 'HTX liên kết'} duyệt kích hoạt tài khoản ViGo, anh/chị vui lòng bấm vào link dưới đây để tải mẫu hợp đồng, ký tên và tải ảnh chụp (hoặc PDF) hợp đồng đã ký lên hệ thống:\n${publicSubmitLink}\n(Nhập SĐT đăng ký app ViGo và 4 số cuối biển số xe để xác nhận nhé ạ!)`,
+                    'tin nhắn mẫu gửi nhóm Zalo',
+                  )
+                }
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Copy tin nhắn Zalo
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Tabs value={tab} onValueChange={onTabChange}>
         <TabsList>
@@ -269,7 +471,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
         </TabsList>
       </Tabs>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2', isLinkedView ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
         <div className="relative">
           <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -279,6 +481,19 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
         </div>
+        {isLinkedView && (
+          <Select
+            value={contractFilter || 'ALL'}
+            onValueChange={(v) => onFilterChange(setContractFilter, (v === 'ALL' ? '' : v) as ContractFilter)}
+          >
+            <SelectTrigger><SelectValue placeholder="Hợp đồng đã ký" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Tất cả hợp đồng</SelectItem>
+              <SelectItem value="true">Đã nộp hợp đồng</SelectItem>
+              <SelectItem value="false">Chưa nộp hợp đồng</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         <Select
           value={onlineStateFilter || 'ALL'}
           onValueChange={(v) => onFilterChange(setOnlineStateFilter, (v === 'ALL' ? '' : v) as OnlineStateFilter)}
@@ -442,7 +657,29 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                       className="text-center"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {d.htxApprovalStatus === 'PENDING_HTX' ? (
+                      {isLinkedView ? (
+                        d.hasLinkedContract || (d.linkedContractFiles?.length ?? 0) > 0 ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50"
+                            onClick={openProfile}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                            Đã nộp ({d.linkedContractFiles?.length || 1} tệp)
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs border-amber-400 text-amber-700 dark:text-amber-400 gap-1 hover:bg-amber-50"
+                            onClick={openProfile}
+                          >
+                            <Upload className="h-3.5 w-3.5" />
+                            Chưa nộp HĐ
+                          </Button>
+                        )
+                      ) : d.htxApprovalStatus === 'PENDING_HTX' ? (
                         <Button
                           size="sm"
                           className="bg-amber-600 hover:bg-amber-700 text-white h-7 text-xs gap-1 shadow-sm"
