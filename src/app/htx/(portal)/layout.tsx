@@ -18,12 +18,14 @@ import {
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { LayoutDashboard, LogOut, Car, Route } from 'lucide-react';
+import { LayoutDashboard, LogOut, Car, Route, Handshake } from 'lucide-react';
 import React from 'react';
+import { htxGetMe } from '@/lib/api';
 
 const navItems = [
   { href: '/htx/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
   { href: '/htx/drivers', label: 'Tài xế', icon: Car },
+  { href: '/htx/linked-drivers', label: 'Tài xế liên kết', icon: Handshake },
   { href: '/htx/trips', label: 'Chuyến đi', icon: Route },
 ];
 
@@ -36,6 +38,7 @@ export default function HtxPortalLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = React.useState(false);
+  const [pendingLinkedCount, setPendingLinkedCount] = React.useState(0);
 
   React.useEffect(() => {
     const token = localStorage.getItem('access_token');
@@ -46,6 +49,23 @@ export default function HtxPortalLayout({ children }: { children: React.ReactNod
       setIsAuthorized(true);
     }
   }, [router]);
+
+  React.useEffect(() => {
+    if (!isAuthorized) return;
+    let cancelled = false;
+    htxGetMe()
+      .then((company) => {
+        if (!cancelled) {
+          setPendingLinkedCount(company.pendingLinkedDriverCount ?? 0);
+        }
+      })
+      .catch(() => {
+        /* best-effort badge count */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthorized, pathname]);
 
   if (!isAuthorized) return null;
 
@@ -75,13 +95,22 @@ export default function HtxPortalLayout({ children }: { children: React.ReactNod
               <SidebarMenu>
                 {navItems.map((item) => {
                   const Icon = item.icon;
-                  const active = pathname.startsWith(item.href);
+                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const showLinkedBadge = item.href === '/htx/linked-drivers' && pendingLinkedCount > 0;
                   return (
                     <SidebarMenuItem key={item.href}>
                       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
                         <Link href={item.href}>
                           <Icon className="h-4 w-4" />
-                          <span>{item.label}</span>
+                          <span className="flex-1 truncate">{item.label}</span>
+                          {showLinkedBadge && (
+                            <span
+                              aria-label={`${pendingLinkedCount} tài xế liên kết chờ duyệt`}
+                              className="ml-auto inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold text-white group-data-[collapsible=icon]:hidden"
+                            >
+                              {pendingLinkedCount}
+                            </span>
+                          )}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>

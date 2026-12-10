@@ -393,6 +393,8 @@ export async function getDrivers(params: {
   phone?: string;
   plate?: string;
   transportCompanyId?: string;
+  linkedTransportCompanyId?: string;
+  hasLinkedTransportCompany?: 'true' | 'false';
   transportCompanyName?: string;
   // Mã tỉnh gis (2 số) trong `driver_service_provinces`. Server echo `meta.provinceCode`.
   provinceCode?: string;
@@ -421,6 +423,8 @@ export async function getDrivers(params: {
   if (params.phone) query.set('phone', params.phone);
   if (params.plate) query.set('plate', params.plate);
   if (params.transportCompanyId) query.set('transportCompanyId', params.transportCompanyId);
+  if (params.linkedTransportCompanyId) query.set('linkedTransportCompanyId', params.linkedTransportCompanyId);
+  if (params.hasLinkedTransportCompany) query.set('hasLinkedTransportCompany', params.hasLinkedTransportCompany);
   if (params.transportCompanyName) query.set('transportCompanyName', params.transportCompanyName);
   if (params.provinceCode) query.set('provinceCode', params.provinceCode);
   if (params.needsReview) query.set('needsReview', params.needsReview);
@@ -1999,7 +2003,7 @@ export async function getTransportCompanies(params: { page?: number; limit?: num
   return response.json();
 }
 
-export async function createTransportCompany(data: { name: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
+export async function createTransportCompany(data: { name: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; isLinkedPartner?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
   const response = await fetchWithAuth('/transport-companies', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -2014,7 +2018,7 @@ export async function getTransportCompany(id: string): Promise<TransportCompany>
   return result.data || result;
 }
 
-export async function updateTransportCompany(id: string, data: { name?: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
+export async function updateTransportCompany(id: string, data: { name?: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; isLinkedPartner?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
   const response = await fetchWithAuth(`/transport-companies/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data),
@@ -2084,6 +2088,9 @@ export type HtxDriverRow = {
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: any;
+  linkedTransportCompanyId?: string | null;
+  isLinkedDriver?: boolean;
+  originalTransportCompanyName?: string | null;
 };
 
 export type HtxDriverDetail = {
@@ -2115,6 +2122,9 @@ export type HtxDriverDetail = {
     images?: string[] | string;
   } | null;
   htxConfirmationImage: string | null;
+  linkedTransportCompanyId?: string | null;
+  isLinkedDriver?: boolean;
+  originalTransportCompanyName?: string | null;
   createdAt: string;
 };
 
@@ -2205,6 +2215,7 @@ export async function htxListDrivers(params: {
   onlineState?: DriverOnlineState;
   isActive?: 'true' | 'false';
   isBanned?: 'true' | 'false';
+  scope?: 'direct' | 'linked' | 'all';
 } = {}): Promise<HtxDriverListResponse> {
   const q = new URLSearchParams({
     page: String(params.page ?? 1),
@@ -2216,6 +2227,7 @@ export async function htxListDrivers(params: {
   if (params.onlineState) q.set('onlineState', params.onlineState);
   if (params.isActive) q.set('isActive', params.isActive);
   if (params.isBanned) q.set('isBanned', params.isBanned);
+  if (params.scope) q.set('scope', params.scope);
   const response = await fetchWithAuth(`/htx/drivers?${q.toString()}`);
   return unwrap<HtxDriverListResponse>(response);
 }
@@ -3427,6 +3439,18 @@ export async function assignTransportCompany(driverId: string, transportCompanyI
   const response = await fetchWithAuth(`/drivers/admin/${driverId}/transport-company`, {
     method: 'PUT',
     body: JSON.stringify({ transportCompanyId }),
+  });
+  const result = await response.json();
+  return result.data || result;
+}
+
+export async function assignLinkedTransportCompany(
+  driverId: string,
+  linkedTransportCompanyId: string | null,
+): Promise<Driver> {
+  const response = await fetchWithAuth(`/drivers/admin/${driverId}/linked-transport-company`, {
+    method: 'PUT',
+    body: JSON.stringify({ linkedTransportCompanyId }),
   });
   const result = await response.json();
   return result.data || result;

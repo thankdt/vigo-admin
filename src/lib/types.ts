@@ -110,6 +110,7 @@ export type TransportCompany = {
   // Set by admin via "Gán chủ" form — links to a User row with role TRANSPORT_COMPANY_OWNER.
   ownerUserId?: string | null;
   isActive: boolean;
+  isLinkedPartner?: boolean;
   // Decimal 0..1 — 0.05 = 5%. HTX takes this slice of each booking's finalPrice.
   htxCommissionRate?: number;
   taxCode?: string | null;
@@ -117,6 +118,8 @@ export type TransportCompany = {
   htxHotline?: string | null;
   accountingHotline?: string | null;
   driverCount?: number;
+  linkedDriverCount?: number;
+  pendingLinkedDriverCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -213,6 +216,8 @@ export type Driver = {
   provinces?: DriverProvince[];
   transportCompanyId?: string;
   transportCompany?: TransportCompany;
+  linkedTransportCompanyId?: string | null;
+  linkedTransportCompany?: TransportCompany | null;
   customTransportCompanyName?: string;
   // SĐT liên hệ HTX tự nhập (chưa xác nhận). Lưu cùng row với name khi tài xế nhập tay
   // ở app — admin xem cell HTX cần thấy cả 2 để liên hệ verify.

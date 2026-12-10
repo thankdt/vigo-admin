@@ -28,7 +28,7 @@ import {
   type HtxDriverRow,
 } from '@/lib/api';
 import { getImageUrl } from '@/lib/utils';
-import { AlertTriangle, Ban, CheckCircle2, Loader2, LockOpen, XCircle } from 'lucide-react';
+import { AlertTriangle, Ban, Building2, CheckCircle2, Handshake, Loader2, LockOpen, XCircle } from 'lucide-react';
 
 const SERVICE_OPTIONS = [
   { value: 'RIDE', label: 'Chở khách (Taxi)' },
@@ -348,6 +348,12 @@ export function HtxDriverDetailDialog({
                 <p className="text-sm text-muted-foreground">{displayPhone}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <HtxApprovalBadge driver={effective} />
+                  {Boolean(effective.isLinkedDriver) && (
+                    <Badge className="gap-1 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300">
+                      <Handshake className="h-3 w-3" />
+                      Tài xế liên kết
+                    </Badge>
+                  )}
                   {isBanned && (
                     <Badge variant="destructive" className="gap-1">
                       <Ban className="h-3 w-3" />
@@ -376,6 +382,16 @@ export function HtxDriverDetailDialog({
             </div>
           ) : detail ? (
             <>
+              {detail.isLinkedDriver && (
+                <div className="rounded-md border border-indigo-200 bg-indigo-50 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 flex items-start gap-2 text-sm text-indigo-900 dark:text-indigo-200">
+                  <Building2 className="h-4 w-4 text-indigo-600 mt-0.5 shrink-0" />
+                  <div>
+                    <span className="font-semibold">HTX gốc (trên phù hiệu): </span>
+                    <span>{detail.originalTransportCompanyName || 'Chưa khai báo'}</span>
+                  </div>
+                </div>
+              )}
+
               {isBanned && (
                 <div className="rounded-md border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-3 flex items-start gap-2 text-sm text-red-900 dark:text-red-200">
                   <Ban className="h-4 w-4 text-red-600 mt-0.5 shrink-0" />
