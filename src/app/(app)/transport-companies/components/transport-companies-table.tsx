@@ -86,6 +86,7 @@ type FormData = {
   ownerName: string;
   ownerPhone: string;
   isActive: boolean;
+  isLinkedPartner: boolean;
   // Stored as percent in the form (e.g. 5 = 5%); converted to decimal on submit.
   htxCommissionPercent: string;
   taxCode: string;
@@ -99,6 +100,7 @@ const emptyForm: FormData = {
   ownerName: '',
   ownerPhone: '',
   isActive: true,
+  isLinkedPartner: false,
   htxCommissionPercent: '5',
   taxCode: '',
   address: '',
@@ -323,6 +325,7 @@ export function TransportCompaniesTable() {
       ownerName: company.ownerName || '',
       ownerPhone: company.ownerPhone || '',
       isActive: company.isActive,
+      isLinkedPartner: Boolean(company.isLinkedPartner),
       htxCommissionPercent: ((company.htxCommissionRate ?? 0.05) * 100).toString(),
       taxCode: company.taxCode ?? '',
       address: company.address ?? '',
@@ -351,6 +354,7 @@ export function TransportCompaniesTable() {
         ownerName: formData.ownerName.trim() || undefined,
         ownerPhone: formData.ownerPhone.trim() || undefined,
         isActive: formData.isActive,
+        isLinkedPartner: formData.isLinkedPartner,
         htxCommissionRate: percentNum / 100,
         taxCode: formData.taxCode.trim() || undefined,
         address: formData.address.trim() || undefined,
@@ -502,11 +506,27 @@ export function TransportCompaniesTable() {
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => openViewDrivers(company)}
                 >
-                  <TableCell data-card="header" className="font-semibold">{company.name}</TableCell>
+                  <TableCell data-card="header" className="font-semibold">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{company.name}</span>
+                      {company.isLinkedPartner && (
+                        <Badge className="bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 text-[10px] font-medium">
+                          HTX liên kết
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell data-label="Chủ đơn vị">{company.ownerName || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell data-label="SĐT chủ">{company.ownerPhone || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell data-label="Số tài xế">
-                    <Badge variant="secondary">{company.driverCount ?? 0}</Badge>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant="secondary">{company.driverCount ?? 0}</Badge>
+                      {(company.linkedDriverCount ?? 0) > 0 && (
+                        <Badge className="bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 text-[11px]">
+                          +{company.linkedDriverCount} liên kết
+                        </Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell data-label="Trạng thái">
                     {company.isActive ? (
@@ -694,6 +714,17 @@ export function TransportCompaniesTable() {
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                 rows={2}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <Label htmlFor="is-linked-partner">HTX liên kết</Label>
+                <p className="text-xs text-muted-foreground">Tiếp nhận và quản lý hồ sơ tài xế liên kết từ HTX ngoài danh sách</p>
+              </div>
+              <Switch
+                id="is-linked-partner"
+                checked={formData.isLinkedPartner}
+                onCheckedChange={(checked) => setFormData({ ...formData, isLinkedPartner: checked })}
               />
             </div>
             {editingId && (
