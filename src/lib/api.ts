@@ -2202,6 +2202,30 @@ export async function htxGetMe(): Promise<TransportCompany> {
   return unwrap<TransportCompany>(response);
 }
 
+async function putFileToPresignedUrl(
+  url: string,
+  file: File,
+  contentType: string,
+): Promise<void> {
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': contentType || file.type || 'application/octet-stream',
+    },
+    body: file,
+  });
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    throw new ApiError({
+      message: 'Tải tệp lên hệ thống lưu trữ không thành công. Vui lòng thử lại.',
+      code: `S3_${response.status}`,
+      httpStatus: response.status,
+      path: 'PUT <R2 presigned URL>',
+      rawMessage: errorText || undefined,
+    });
+  }
+}
+
 export async function htxUploadContractTemplate(file: File): Promise<{
   id: string;
   name: string;
@@ -2209,13 +2233,31 @@ export async function htxUploadContractTemplate(file: File): Promise<{
   contractTemplateName: string | null;
   contractTemplateUpdatedAt: string | null;
 }> {
-  const formData = new FormData();
-  formData.append('file', file);
-  const response = await fetchWithAuth('/htx/me/contract-template', {
+  const presignRes = await fetchWithAuth('/htx/me/contract-template/presign', {
     method: 'POST',
-    body: formData,
+    body: JSON.stringify({
+      filename: file.name,
+      contentType: file.type || undefined,
+      size: file.size || undefined,
+    }),
   });
-  return unwrap(response);
+  const presigned = await unwrap<{
+    url: string;
+    key: string;
+    contentType: string;
+    displayName: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, file, presigned.contentType);
+
+  const commitRes = await fetchWithAuth('/htx/me/contract-template', {
+    method: 'POST',
+    body: JSON.stringify({
+      templateKey: presigned.key,
+      templateName: presigned.displayName || file.name,
+    }),
+  });
+  return unwrap(commitRes);
 }
 
 export async function htxDeleteContractTemplate(): Promise<{
@@ -2235,16 +2277,32 @@ export async function htxUploadDriverLinkedContract(
   files: File[],
   mode: 'append' | 'replace' = 'append',
 ): Promise<HtxDriverDetail> {
-  const formData = new FormData();
-  formData.append('mode', mode);
-  for (const file of files) {
-    formData.append('files', file);
-  }
-  const response = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract`, {
+  const presignRes = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract/presign`, {
     method: 'POST',
-    body: formData,
+    body: JSON.stringify({
+      files: files.map((f) => ({
+        filename: f.name,
+        contentType: f.type || undefined,
+        size: f.size || undefined,
+      })),
+    }),
   });
-  return unwrap<HtxDriverDetail>(response);
+  const { uploads } = await unwrap<{
+    uploads: Array<{ url: string; key: string; contentType: string }>;
+  }>(presignRes);
+
+  await Promise.all(
+    uploads.map((slot, idx) => putFileToPresignedUrl(slot.url, files[idx], slot.contentType)),
+  );
+
+  const commitRes = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract`, {
+    method: 'POST',
+    body: JSON.stringify({
+      mode,
+      fileKeys: uploads.map((u) => u.key),
+    }),
+  });
+  return unwrap<HtxDriverDetail>(commitRes);
 }
 
 export async function htxDeleteDriverLinkedContract(
@@ -2268,13 +2326,31 @@ export async function adminUploadContractTemplate(
   contractTemplateName: string | null;
   contractTemplateUpdatedAt: string | null;
 }> {
-  const formData = new FormData();
-  formData.append('file', file);
-  const response = await fetchWithAuth(`/transport-companies/${companyId}/contract-template`, {
+  const presignRes = await fetchWithAuth(`/transport-companies/${companyId}/contract-template/presign`, {
     method: 'POST',
-    body: formData,
+    body: JSON.stringify({
+      filename: file.name,
+      contentType: file.type || undefined,
+      size: file.size || undefined,
+    }),
   });
-  return unwrap(response);
+  const presigned = await unwrap<{
+    url: string;
+    key: string;
+    contentType: string;
+    displayName: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, file, presigned.contentType);
+
+  const commitRes = await fetchWithAuth(`/transport-companies/${companyId}/contract-template`, {
+    method: 'POST',
+    body: JSON.stringify({
+      templateKey: presigned.key,
+      templateName: presigned.displayName || file.name,
+    }),
+  });
+  return unwrap(commitRes);
 }
 
 export async function adminDeleteContractTemplate(companyId: string): Promise<void> {
@@ -2294,19 +2370,38 @@ export async function adminUploadDriverLinkedContract(
   linkedContractUploadedBy: string | null;
   hasLinkedContract: boolean;
 }> {
-  const formData = new FormData();
-  formData.append('mode', mode);
-  for (const file of files) {
-    formData.append('files', file);
-  }
-  const response = await fetchWithAuth(
+  const presignRes = await fetchWithAuth(
+    `/transport-companies/admin/drivers/${driverId}/linked-contract/presign`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        files: files.map((f) => ({
+          filename: f.name,
+          contentType: f.type || undefined,
+          size: f.size || undefined,
+        })),
+      }),
+    },
+  );
+  const { uploads } = await unwrap<{
+    uploads: Array<{ url: string; key: string; contentType: string }>;
+  }>(presignRes);
+
+  await Promise.all(
+    uploads.map((slot, idx) => putFileToPresignedUrl(slot.url, files[idx], slot.contentType)),
+  );
+
+  const commitRes = await fetchWithAuth(
     `/transport-companies/admin/drivers/${driverId}/linked-contract`,
     {
       method: 'POST',
-      body: formData,
+      body: JSON.stringify({
+        mode,
+        fileKeys: uploads.map((u) => u.key),
+      }),
     },
   );
-  return unwrap(response);
+  return unwrap(commitRes);
 }
 
 export async function adminDeleteDriverLinkedContract(
@@ -2397,18 +2492,38 @@ export async function publicSubmitLinkedContract(
   linkedContractUploadedAt: string;
   htxName: string;
 }> {
-  const formData = new FormData();
-  formData.append('phone', phone);
-  if (plateLast4?.trim()) formData.append('plateLast4', plateLast4.trim());
-  formData.append('mode', mode);
-  for (const file of files) {
-    formData.append('files', file);
-  }
-  const response = await fetch(`${API_BASE_URL}/htx/public/linked-contract/submit`, {
+  const presignRes = await fetch(`${API_BASE_URL}/htx/public/linked-contract/presign`, {
     method: 'POST',
-    body: formData,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone,
+      plateLast4: plateLast4?.trim() || undefined,
+      files: files.map((f) => ({
+        filename: f.name,
+        contentType: f.type || undefined,
+        size: f.size || undefined,
+      })),
+    }),
   });
-  return parsePublicApiResponse(response);
+  const { uploads } = await parsePublicApiResponse<{
+    uploads: Array<{ url: string; key: string; contentType: string }>;
+  }>(presignRes);
+
+  await Promise.all(
+    uploads.map((slot, idx) => putFileToPresignedUrl(slot.url, files[idx], slot.contentType)),
+  );
+
+  const commitRes = await fetch(`${API_BASE_URL}/htx/public/linked-contract/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone,
+      plateLast4: plateLast4?.trim() || undefined,
+      mode,
+      fileKeys: uploads.map((u) => u.key),
+    }),
+  });
+  return parsePublicApiResponse(commitRes);
 }
 
 export type HtxDriverListResponse = {
