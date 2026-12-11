@@ -16,12 +16,13 @@ import * as React from 'react';
 // 7 tiếng giữa dòng và dialog mở từ chính dòng đó. CLAUDE.md: mọi mốc là giờ VN.
 import { formatVnDateTime, formatVnDateTimeFull } from '../../leakage-review/leakage-labels';
 import { Button } from '@/components/ui/button';
-import { Loader2, Car, User, Clock, Zap, CopyPlus, Store, Copy, Check, Send, Receipt } from 'lucide-react';
+import { Loader2, Car, User, Clock, Zap, CopyPlus, Store, Copy, Check, Send, Receipt, RotateCcw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 // [DISABLED 2026-07-09] adminAcceptBooking bỏ khỏi import — "admin ôm chuyến về operator" đã tắt (vỡ dòng tiền).
 import { getBookingDetails, /* adminAcceptBooking, */ recordBookingCustomerCall, getBookingCustomerCallHistory, getCustomerCallReasons, setBookingTestFlag, setBookingDuplicateFlag, sendBookingPassToZalo } from '@/lib/api';
-import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, getStatusBadge, isBookingAdminCreated, ProvincePairLine, TestTripBadge } from './booking-shared';
+import { AdminCreatedBadge, canAdminReopenBooking, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DriverReopenedBadge, DuplicateTripBadge, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge } from './booking-shared';
+import { ReopenBookingDialog } from './reopen-booking-dialog';
 import { useProvinceOptions } from '@/hooks/use-province-options';
 import { provincePairLabel } from '@/lib/province-labels';
 import { buildDiscountRows, grossTransportPrice, subtractableDiscountTotal } from './price-breakdown-utils';
@@ -458,7 +459,7 @@ export function CustomerCallBadge({ status }: { status?: CustomerCallStatus | nu
 // unit-tested standalone, same pattern as PriceBreakdownCard above: lets a
 // test mock getBookingDetails() and assert on badges (e.g.
 // switchedToWholeCar) without mounting the whole BookingsTable.
-export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded, onTestFlagChanged, onDuplicateFlagChanged }: {
+export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded, onTestFlagChanged, onDuplicateFlagChanged, onReopened }: {
   bookingId: string,
   onClose: () => void,
   // Bỏ trống (vd trong unit test) → không hiện nút "Nhân bản chuyến".
@@ -472,6 +473,8 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
   // Gạt công tắc "chuyến trùng" xong → báo danh sách refetch (badge TRÙNG + bộ lọc ngoài
   // bảng). Cùng lý do với onTestFlagChanged: dialog có state RIÊNG.
   onDuplicateFlagChanged?: () => void,
+  // Admin gỡ tài xế & mở lại tìm tài mới xong → báo danh sách ngoài refetch.
+  onReopened?: () => void,
 }) {
   const [booking, setBooking] = React.useState<Booking | null>(null);
   const { names: provinceNames } = useProvinceOptions();
@@ -499,6 +502,7 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
   // KHÔNG có `pendingDuplicateFlag`: cờ này không đụng tiền lẫn báo cáo nên chuyến đã
   // COMPLETED cũng không cần hỏi xác nhận — gạt sai chỉ sai một cái nhãn, gạt lại là xong.
   const [duplicateSaving, setDuplicateSaving] = React.useState(false);
+  const [reopenOpen, setReopenOpen] = React.useState(false);
 
   React.useEffect(() => {
     // Phần phụ: lỗi thì dropdown rỗng, không chặn thao tác ghi nhận cuộc gọi.
@@ -746,7 +750,8 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open && !reopenOpen) onClose(); }}>
       <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto" onCloseAutoFocus={(e) => { e.preventDefault(); document.body.style.pointerEvents = ''; }}>
         <DialogHeader>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -802,6 +807,11 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
                 {getStatusBadge(booking)}
                 {booking.isTestTrip && <TestTripBadge />}
                 {booking.isDuplicateTrip && <DuplicateTripBadge />}
+                {((booking.driverCancelCount ?? booking.driverCancelHistory?.length ?? 0) > 0) && (
+                  <DriverReopenedBadge
+                    count={booking.driverCancelCount ?? booking.driverCancelHistory?.length ?? 0}
+                  />
+                )}
                 {booking.serviceType && (
                   <Badge variant="outline" className="text-xs">
                     {serviceTypeMap[booking.serviceType] ?? booking.serviceType}
@@ -1012,8 +1022,22 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
               )}
 
               {/* Driver */}
-              <Card className="p-3 space-y-1">
-                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tài xế</div>
+              <Card className="p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Tài xế</div>
+                  {canAdminReopenBooking(booking) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setReopenOpen(true)}
+                      className="h-7 gap-1.5 px-2.5 text-xs font-medium border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-950/70"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Gỡ tài &amp; Tìm tài mới
+                    </Button>
+                  )}
+                </div>
                 {driverName ? (
                   <div className="flex items-center gap-3">
                     <div className="h-9 w-9 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
@@ -1249,6 +1273,66 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
                 )}
               </Card>
 
+              {/* Lịch sử gỡ tài xế / tài xế báo huỷ (hệ thống đã tự động mở lại tìm tài mới) */}
+              {Array.isArray(booking.driverCancelHistory) && booking.driverCancelHistory.length > 0 && (
+                <Card className="p-3 space-y-2 border-amber-300 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+                      Lịch sử gỡ tài xế / tài xế huỷ chuyến ({booking.driverCancelHistory.length})
+                    </div>
+                  </div>
+                  <ul className="space-y-2">
+                    {booking.driverCancelHistory.map((ev) => (
+                      <li
+                        key={ev.id}
+                        className="rounded-md border border-amber-200/80 dark:border-amber-900/60 bg-background/80 p-2.5 text-xs space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-medium text-foreground">
+                            {ev.driverName || 'Tài xế'}
+                            {ev.driverPhone ? ` · ${ev.driverPhone}` : ''}
+                            {ev.driverPlate ? ` · ${ev.driverPlate}` : ''}
+                          </div>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {formatVnDateTime(ev.cancelledAt)}
+                          </span>
+                        </div>
+                        {ev.reason && (
+                          <div className="text-foreground">
+                            <span className="text-muted-foreground">Lý do: </span>
+                            {ev.reason}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                          {ev.byAdminName && (
+                            <span>
+                              Thao tác:{' '}
+                              <span className="font-medium text-foreground">{ev.byAdminName}</span>
+                            </span>
+                          )}
+                          {ev.reopenedToStatus && (
+                            <span>
+                              {ev.byAdminName ? '· ' : ''}Tự mở lại:{' '}
+                              <span className="font-medium text-foreground">
+                                {statusLabelMap[ev.reopenedToStatus] ?? ev.reopenedToStatus}
+                              </span>
+                            </span>
+                          )}
+                          {typeof ev.refundedAmount === 'number' && ev.refundedAmount > 0 && (
+                            <span>
+                              · Hoàn phí sàn:{' '}
+                              <span className="font-medium text-foreground">
+                                {new Intl.NumberFormat('vi-VN').format(ev.refundedAmount)} ₫
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              )}
+
               {/* Cancellation card — covers reason, who, and when. Shown
                   whenever any cancel metadata is present (the card title
                   switches to "Thông tin huỷ" if there's no free-text reason
@@ -1359,5 +1443,21 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
         )}
       </DialogContent>
     </Dialog>
+    <ReopenBookingDialog
+      booking={booking}
+      open={reopenOpen}
+      onOpenChange={setReopenOpen}
+      onSuccess={async () => {
+        if (booking?.id) {
+          try {
+            setBooking(await getBookingDetails(booking.id));
+          } catch {
+            // soft-fail: outer reload still updates list
+          }
+        }
+        onReopened?.();
+      }}
+    />
+    </>
   );
 }

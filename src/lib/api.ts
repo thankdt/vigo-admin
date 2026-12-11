@@ -1215,6 +1215,30 @@ export async function reassignBooking(bookingId: string, driverId: string): Prom
   return result.data;
 }
 
+export interface AdminReopenBookingResult extends Booking {
+  reopened: boolean;
+  previousStatus?: string;
+  reopenedToStatus?: string;
+  refundedAmount?: number;
+  removedDriverId?: string;
+}
+
+/**
+ * Admin gỡ tài xế khỏi chuyến đã nhận (ACCEPTED / ARRIVED / DELAYED_WAITING) và
+ * tự động phát lại chuyến để tìm tài xế mới.
+ */
+export async function adminReopenBooking(
+  bookingId: string,
+  payload: { reason: string; refundCommission?: boolean },
+): Promise<AdminReopenBookingResult> {
+  const response = await fetchWithAuth(`/bookings/admin/${bookingId}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  return result.data;
+}
+
 // ─── Pass chuyến vào Nhóm Zalo qua Vizio MCP ────────────────────────────────
 
 export interface ZaloPassProvinceCatalogEntry {

@@ -35,7 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button, buttonVariants } from '@/components/ui/button';
-import { MoreHorizontal, ArrowUpDown, Loader2, Search, Car, User, Phone, CopyPlus, Store, MapPin, Copy, Send, SlidersHorizontal, AlertTriangle, XCircle } from 'lucide-react';
+import { MoreHorizontal, ArrowUpDown, Loader2, Search, Car, User, Phone, CopyPlus, Store, MapPin, Copy, Send, SlidersHorizontal, AlertTriangle, XCircle, RotateCcw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 // Dùng cho công tắc "Hiện cả tài xế đang bận" trong ReassignDialog. Import này từng bị
@@ -49,8 +49,9 @@ import { getBookings, updateBookingStatus, getAvailableDrivers, reassignBooking,
 import { BookingDetail, CustomerCallBadge } from './booking-detail';
 import { MacroRuleBadge, MacroRuleQuickEditDialog } from './macro-rule-quick-edit-dialog';
 import { buildTripPassText } from './booking-pass-utils';
-import { AdminCreatedBadge, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge, TipBadge } from './booking-shared';
+import { AdminCreatedBadge, canAdminReopenBooking, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DriverReopenedBadge, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge, TipBadge } from './booking-shared';
 import { VoidBookingDialog } from './void-booking-dialog';
+import { ReopenBookingDialog } from './reopen-booking-dialog';
 import type { Route } from '@/lib/types';
 import {
   DRIVER_ONLINE_HINT,
@@ -480,6 +481,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   const [selectedBookingId, setSelectedBookingId] = React.useState<string | null>(null);
   const [quickEditRuleId, setQuickEditRuleId] = React.useState<number | null>(null);
   const [reassigningBooking, setReassigningBooking] = React.useState<Booking | null>(null);
+  const [reopeningBooking, setReopeningBooking] = React.useState<Booking | null>(null);
   const [voidBookingId, setVoidBookingId] = React.useState<string | null>(null);
   // Nhân bản chuyến: bản nháp điền sẵn cho form Tạo chuyến (null = không nhân bản).
   const [duplicateDraft, setDuplicateDraft] = React.useState<BookingDraft | null>(null);
@@ -1278,6 +1280,11 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                         {/* Ngay sau TEST: hai cờ admin gạt tay đứng liền nhau, đọc một
                             lượt là biết dòng này có gì bất thường. */}
                         {booking.isDuplicateTrip && <DuplicateTripBadge />}
+                        {((booking.driverCancelCount ?? booking.driverCancelHistory?.length ?? 0) > 0) && (
+                          <DriverReopenedBadge
+                            count={booking.driverCancelCount ?? booking.driverCancelHistory?.length ?? 0}
+                          />
+                        )}
                         {booking.isVinow && (
                           <Badge className="bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300 hover:bg-orange-100 text-[10px] px-1.5 py-0">
                             ⚡ Vi-now
@@ -1388,6 +1395,15 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                           <DropdownMenuItem onSelect={() => setReassigningBooking(booking)} disabled={booking.status === 'COMPLETED' || booking.status === 'CANCELLED'}>
                             Chuyển quốc
                           </DropdownMenuItem>
+                          {canAdminReopenBooking(booking) && (
+                            <DropdownMenuItem
+                              onSelect={() => setReopeningBooking(booking)}
+                              className="text-amber-700 focus:text-amber-800 dark:text-amber-400 dark:focus:text-amber-300"
+                            >
+                              <RotateCcw className="mr-2 h-4 w-4" />
+                              Gỡ tài &amp; Tìm tài mới
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuSeparator />
                           {isCompactMenu ? (
                             <>
@@ -1496,6 +1512,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
           // Gạt công tắc test → refetch để badge TEST + bộ lọc ngoài bảng khớp lại.
           onTestFlagChanged={reload}
           onDuplicateFlagChanged={reload}
+          onReopened={reload}
         />
       )}
       {/* Form Tạo chuyến ở chế độ controlled — chỉ dùng cho luồng nhân bản (không có
@@ -1585,6 +1602,15 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
         open={!!voidBookingId}
         onOpenChange={(o) => { if (!o) setVoidBookingId(null); }}
         onDone={() => reload()}
+      />
+      <ReopenBookingDialog
+        booking={reopeningBooking}
+        open={!!reopeningBooking}
+        onOpenChange={(o) => { if (!o) setReopeningBooking(null); }}
+        onSuccess={() => {
+          setReopeningBooking(null);
+          reload();
+        }}
       />
       <MacroRuleQuickEditDialog
         ruleId={quickEditRuleId}

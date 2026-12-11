@@ -323,6 +323,23 @@ export type DriverEarnings = {
   forgoneCommission?: number;
 };
 
+export type BookingDriverCancelHistoryEntry = {
+  id: string;
+  driverId: string;
+  driverUserId: string;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  driverPlate?: string | null;
+  byAdminUserId?: string | null;
+  byAdminName?: string | null;
+  reason?: string | null;
+  previousStatus?: string | null;
+  reopenedToStatus?: string | null;
+  refundedAmount?: number;
+  acceptedAt?: string | null;
+  cancelledAt: string;
+};
+
 export type Booking = {
   id: string;
   customerId: string;
@@ -353,6 +370,8 @@ export type Booking = {
     phone?: string | null;
     role?: string;
   } | null;
+  driverCancelCount?: number;
+  driverCancelHistory?: BookingDriverCancelHistoryEntry[];
   // Ghi chú của KHÁCH. Cột này ĐI RA APP TÀI XẾ (hiện dưới nhãn "Ghi chú của
   // khách"). Đừng nhét nội dung vận hành nội bộ vào đây — dùng adminNote.
   note?: string | null;
