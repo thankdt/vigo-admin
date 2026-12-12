@@ -162,7 +162,16 @@ describe('InvoicesPage — HĐĐT MISA, C4 Excel export & mở lại hoá đơn 
     expect(screen.getByTestId('einvoice-invno-t-issued')).toHaveTextContent('#00000292');
     expect(screen.getByTestId('einvoice-cell-t-issued')).toHaveTextContent('1C26TYY');
     const link = screen.getByRole('link', { name: /TRA-CUU-292/ });
-    expect(link).toHaveAttribute('href', 'https://www.meinvoice.vn/tra-cuu');
+    expect(link).toHaveAttribute('href', 'https://www.meinvoice.vn/tra-cuu?sc=TRA-CUU-292');
+    expect(screen.getByTestId('einvoice-view-link-t-issued')).toHaveAttribute(
+      'href',
+      'https://www.meinvoice.vn/tra-cuu?sc=TRA-CUU-292',
+    );
+    expect(screen.getByTestId('einvoice-pdf-link-t-issued')).toHaveAttribute(
+      'href',
+      'https://www.meinvoice.vn/tra-cuu/downloadhandler.ashx?type=pdf&code=TRA-CUU-292',
+    );
+    expect(screen.getByTestId('einvoice-copy-link-t-issued')).toBeInTheDocument();
 
     expect(screen.getByTestId('einvoice-status-t-failed')).toHaveTextContent('Lỗi cần xử lý');
     expect(screen.getByTestId('einvoice-error-t-failed')).toHaveTextContent(
@@ -176,6 +185,77 @@ describe('InvoicesPage — HĐĐT MISA, C4 Excel export & mở lại hoá đơn 
     expect(screen.getByTestId('einvoice-skip-t-skipped')).toHaveTextContent('CRM_ACCOUNT');
 
     expect(screen.getByTestId('einvoice-status-t-none')).toHaveTextContent('Chưa tạo HĐĐT');
+  });
+
+  it('khi backend trả lookupUrl = null nhưng có lookupCode (dữ liệu thật từ worker MISA), vẫn dựng đủ link Xem HĐ, Tải PDF và giữ đúng domain sandbox', async () => {
+    const rows: AdminInvoiceRow[] = [
+      mkRow({
+        id: 't-null-url',
+        invoice: {
+          id: 'inv-null-url',
+          status: 'ISSUED',
+          skipReason: null,
+          invNo: '00000555',
+          invSeries: '1C26MYY',
+          lookupCode: 'TX-REAL-555',
+          lookupUrl: null,
+          issuedAt: '2026-10-27T05:10:00.000Z',
+          invDate: '2026-10-27',
+          attempts: 1,
+          lastErrorCode: null,
+          lastError: null,
+          nextAttemptAt: null,
+        },
+      }),
+      mkRow({
+        id: 't-sandbox',
+        bookingCode: 'VGO-261027-120099',
+        invoice: {
+          id: 'inv-sandbox',
+          status: 'ISSUED',
+          skipReason: null,
+          invNo: '00000556',
+          invSeries: '1C26MYY',
+          lookupCode: 'TX-SBX-556',
+          lookupUrl: 'https://test.meinvoice.vn/tra-cuu/?sc=TX-SBX-556',
+          issuedAt: '2026-10-27T05:12:00.000Z',
+          invDate: '2026-10-27',
+          attempts: 1,
+          lastErrorCode: null,
+          lastError: null,
+          nextAttemptAt: null,
+        },
+      }),
+    ];
+
+    getAdminInvoices.mockResolvedValue({
+      data: rows,
+      meta: { page: 1, limit: 10, total: 2, totalPages: 1 },
+    });
+
+    render(<InvoicesPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('einvoice-view-link-t-null-url')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('einvoice-view-link-t-null-url')).toHaveAttribute(
+      'href',
+      'https://www.meinvoice.vn/tra-cuu/?sc=TX-REAL-555',
+    );
+    expect(screen.getByTestId('einvoice-pdf-link-t-null-url')).toHaveAttribute(
+      'href',
+      'https://www.meinvoice.vn/tra-cuu/downloadhandler.ashx?type=pdf&code=TX-REAL-555',
+    );
+
+    expect(screen.getByTestId('einvoice-view-link-t-sandbox')).toHaveAttribute(
+      'href',
+      'https://test.meinvoice.vn/tra-cuu/?sc=TX-SBX-556',
+    );
+    expect(screen.getByTestId('einvoice-pdf-link-t-sandbox')).toHaveAttribute(
+      'href',
+      'https://test.meinvoice.vn/tra-cuu/downloadhandler.ashx?type=pdf&code=TX-SBX-556',
+    );
   });
 
   it('KHÔNG có quyền invoice-reopen: ẩn hoàn toàn nút Mở lại HĐ kể cả khi dòng đang FAILED_PERMANENT', async () => {

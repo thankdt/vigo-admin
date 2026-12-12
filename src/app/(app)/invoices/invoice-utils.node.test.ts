@@ -18,6 +18,8 @@ import {
   isInvoiceReopenable,
   paginateInvoiceTrips,
   partitionInvoiceTripsForExport,
+  resolveMisaPdfDownloadUrl,
+  resolveMisaViewUrl,
   safeExternalHttpsUrl,
   validateReopenInvoiceInput,
   type InvoiceEInvoiceState,
@@ -277,5 +279,32 @@ describe('invoice utils', () => {
     assert.equal(safeExternalHttpsUrl('http://www.meinvoice.vn/tra-cuu'), null);
     assert.equal(safeExternalHttpsUrl('javascript:alert(1)'), null);
     assert.equal(safeExternalHttpsUrl(null), null);
+  });
+
+  it('resolveMisaViewUrl and resolveMisaPdfDownloadUrl build MISA view and PDF links for live & sandbox', () => {
+    assert.equal(
+      resolveMisaViewUrl({ lookupCode: 'TX-123', lookupUrl: null }),
+      'https://www.meinvoice.vn/tra-cuu/?sc=TX-123',
+    );
+    assert.equal(
+      resolveMisaPdfDownloadUrl({ lookupCode: 'TX-123', lookupUrl: null }),
+      'https://www.meinvoice.vn/tra-cuu/downloadhandler.ashx?type=pdf&code=TX-123',
+    );
+    assert.equal(
+      resolveMisaViewUrl({
+        lookupCode: 'TX-123',
+        lookupUrl: 'https://www.meinvoice.vn/tra-cuu',
+      }),
+      'https://www.meinvoice.vn/tra-cuu?sc=TX-123',
+    );
+    assert.equal(
+      resolveMisaPdfDownloadUrl({
+        lookupCode: 'SBX-9',
+        lookupUrl: 'https://test.meinvoice.vn/tra-cuu/?sc=SBX-9',
+      }),
+      'https://test.meinvoice.vn/tra-cuu/downloadhandler.ashx?type=pdf&code=SBX-9',
+    );
+    assert.equal(resolveMisaViewUrl({ lookupCode: null, lookupUrl: null }), null);
+    assert.equal(resolveMisaPdfDownloadUrl({ lookupCode: null, lookupUrl: 'https://www.meinvoice.vn/tra-cuu' }), null);
   });
 });

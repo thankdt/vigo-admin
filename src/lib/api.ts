@@ -3611,6 +3611,16 @@ export async function listAgentOrders(page = 1, limit = 20): Promise<{ data: Age
   return unwrap(await fetchWithAuth(`/agent/orders?page=${page}&limit=${limit}`));
 }
 
+export type AgentBookingInvoice = {
+  status: string;
+  invNo: string | null;
+  invSeries?: string | null;
+  lookupCode: string | null;
+  lookupUrl: string | null;
+  issuedAt: string | null;
+  invDate: string;
+};
+
 // Đặt hộ chuyến-thường (POST /agent/bookings) → "Đơn của tôi". Slim shape from the backend.
 export type AgentBooking = {
   id: string;
@@ -3635,6 +3645,7 @@ export type AgentBooking = {
     companyAddress?: string | null;
     invoiceEmail?: string | null;
   } | null;
+  invoice?: AgentBookingInvoice | null;
   createdAt: string;
 };
 export async function listAgentBookings(page = 1, limit = 50): Promise<{ data: AgentBooking[]; meta: any }> {

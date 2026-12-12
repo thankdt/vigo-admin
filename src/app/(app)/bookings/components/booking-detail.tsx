@@ -16,11 +16,11 @@ import * as React from 'react';
 // 7 tiếng giữa dòng và dialog mở từ chính dòng đó. CLAUDE.md: mọi mốc là giờ VN.
 import { formatVnDateTime, formatVnDateTimeFull } from '../../leakage-review/leakage-labels';
 import { Button } from '@/components/ui/button';
-import { Loader2, Car, User, Clock, Zap, CopyPlus, Store, Copy, Check, Send, Receipt, RotateCcw } from 'lucide-react';
+import { Loader2, Car, User, Clock, Zap, CopyPlus, Store, Copy, Check, Send, Receipt, RotateCcw, ExternalLink, Download } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 // [DISABLED 2026-07-09] adminAcceptBooking bỏ khỏi import — "admin ôm chuyến về operator" đã tắt (vỡ dòng tiền).
-import { getBookingDetails, /* adminAcceptBooking, */ recordBookingCustomerCall, getBookingCustomerCallHistory, getCustomerCallReasons, setBookingTestFlag, setBookingDuplicateFlag, sendBookingPassToZalo } from '@/lib/api';
+import { getBookingDetails, getAdminInvoices, /* adminAcceptBooking, */ recordBookingCustomerCall, getBookingCustomerCallHistory, getCustomerCallReasons, setBookingTestFlag, setBookingDuplicateFlag, sendBookingPassToZalo } from '@/lib/api';
 import { AdminCreatedBadge, canAdminReopenBooking, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DriverReopenedBadge, DuplicateTripBadge, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge } from './booking-shared';
 import { ReopenBookingDialog } from './reopen-booking-dialog';
 import { useProvinceOptions } from '@/hooks/use-province-options';
@@ -29,7 +29,14 @@ import { buildDiscountRows, grossTransportPrice, subtractableDiscountTotal } fro
 import { buildTripPassText } from './booking-pass-utils';
 import type {} from '@/lib/types';
 import { formatScheduleWindow } from './schedule-window';
-import type { Booking, CustomerCallStatus, BookingCustomerCallEvent } from '@/lib/types';
+import type { Booking, BookingEInvoice, CustomerCallStatus, BookingCustomerCallEvent } from '@/lib/types';
+import {
+  describeEInvoiceStatus,
+  formatInvoiceTripDate,
+  resolveMisaPdfDownloadUrl,
+  resolveMisaViewUrl,
+  type EInvoiceStatusView,
+} from '../../invoices/invoice-utils';
 import { useToast } from '@/hooks/use-toast';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -49,6 +56,17 @@ const paymentMethodMap: Record<string, string> = {
 const vehicleTypeMap: Record<string, string> = {
   CAR_4: 'Xe 4 chỗ',
   CAR_7: 'Xe 7 chỗ',
+};
+
+const EINVOICE_TONE_BADGE_CLASS: Record<EInvoiceStatusView['tone'], string> = {
+  none: 'border-slate-200 bg-slate-50 text-slate-600',
+  pending: 'border-blue-200 bg-blue-50 text-blue-700',
+  submitting: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+  submitted: 'border-sky-200 bg-sky-50 text-sky-700',
+  issued: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  retryable: 'border-amber-200 bg-amber-50 text-amber-800',
+  permanent: 'border-red-200 bg-red-50 text-red-700',
+  skipped: 'border-zinc-200 bg-zinc-100 text-zinc-700',
 };
 
 export function PriceBreakdownCard({ booking }: { booking: Booking }) {
@@ -503,6 +521,8 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
   // COMPLETED cũng không cần hỏi xác nhận — gạt sai chỉ sai một cái nhãn, gạt lại là xong.
   const [duplicateSaving, setDuplicateSaving] = React.useState(false);
   const [reopenOpen, setReopenOpen] = React.useState(false);
+  const [fallbackInvoice, setFallbackInvoice] = React.useState<BookingEInvoice | null>(null);
+  const [copiedInvoiceLink, setCopiedInvoiceLink] = React.useState(false);
 
   React.useEffect(() => {
     // Phần phụ: lỗi thì dropdown rỗng, không chặn thao tác ghi nhận cuộc gọi.
@@ -520,23 +540,49 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
   }, [bookingId]);
 
   React.useEffect(() => {
+    let cancelled = false;
     const fetchDetails = async () => {
       if (!bookingId) return;
       setIsLoading(true);
       setError(null);
+      setFallbackInvoice(null);
       try {
         const details = await getBookingDetails(bookingId);
+        if (cancelled) return;
         setBooking(details);
+        // Dự phòng tương thích ngược: nếu BE cũ chưa trả `details.invoice` cho chuyến COMPLETED,
+        // thử hỏi `/bookings/admin/invoices?search=<id>` (bỏ qua im lặng nếu user không có quyền `invoices`).
+        if (
+          details?.status === 'COMPLETED' &&
+          details.invoice === undefined &&
+          typeof getAdminInvoices === 'function'
+        ) {
+          try {
+            const invRes = await getAdminInvoices({ search: details.id, limit: 5 });
+            if (!cancelled) {
+              const matched = invRes?.data?.find((r) => r.id === details.id);
+              if (matched?.invoice) {
+                setFallbackInvoice(matched.invoice as BookingEInvoice);
+              }
+            }
+          } catch {
+            // Không chặn hiển thị chi tiết chuyến khi user không có quyền `invoices`.
+          }
+        }
       } catch (err: any) {
+        if (cancelled) return;
         setError(err.message);
         toast({ variant: 'destructive', title: 'Không thể tải chi tiết', description: err.message });
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     fetchDetails();
     loadCallHistory();
     setCallNote('');
+    return () => {
+      cancelled = true;
+    };
   }, [bookingId, toast, loadCallHistory]);
 
   const handleRecordCall = async (status: CustomerCallStatus) => {
@@ -997,29 +1043,199 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
                 </Card>
               )}
 
-              {/* Thông tin xuất hoá đơn VAT — chỉ hiện khi chuyến có cấu hình xuất HĐ công ty/MST */}
-              {(booking.vatInfo?.companyName || booking.vatInfo?.taxCode) && (
-                <Card className="p-3 space-y-1 border-blue-200 bg-blue-50/40 dark:border-blue-900/50 dark:bg-blue-950/20">
-                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Thông tin xuất hoá đơn VAT</div>
-                  <div className="flex items-start gap-3">
-                    <div className="h-9 w-9 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0 mt-0.5">
-                      <Receipt className="h-4 w-4 text-blue-600" />
+              {/* Thông tin & link hoá đơn VAT (MISA) — hiện cho mọi chuyến đã hoàn thành hoặc có cấu hình xuất HĐ công ty/MST */}
+              {(() => {
+                const effectiveInvoice = booking.invoice ?? fallbackInvoice ?? null;
+                const hasVatProfile = Boolean(booking.vatInfo?.companyName || booking.vatInfo?.taxCode);
+                const isCompletedTrip = booking.status === 'COMPLETED';
+                if (!isCompletedTrip && !hasVatProfile && !effectiveInvoice) return null;
+
+                const statusView = describeEInvoiceStatus(effectiveInvoice);
+                const viewHref = resolveMisaViewUrl(effectiveInvoice);
+                const pdfHref = resolveMisaPdfDownloadUrl(effectiveInvoice);
+
+                const handleCopyInvoiceLink = async () => {
+                  if (!viewHref) return;
+                  try {
+                    if (navigator?.clipboard?.writeText) {
+                      await navigator.clipboard.writeText(viewHref);
+                    } else {
+                      const ta = document.createElement('textarea');
+                      ta.value = viewHref;
+                      ta.style.position = 'fixed';
+                      ta.style.opacity = '0';
+                      document.body.appendChild(ta);
+                      ta.select();
+                      document.execCommand('copy');
+                      document.body.removeChild(ta);
+                    }
+                    setCopiedInvoiceLink(true);
+                    setTimeout(() => setCopiedInvoiceLink(false), 2000);
+                    toast({
+                      title: 'Đã sao chép link hoá đơn VAT',
+                      description: 'Có thể gửi trực tiếp link tra cứu MISA này cho khách hàng.',
+                    });
+                  } catch {
+                    toast({
+                      variant: 'destructive',
+                      title: 'Không thể sao chép link',
+                      description: 'Vui lòng mở link và sao chép thủ công.',
+                    });
+                  }
+                };
+
+                return (
+                  <Card
+                    className="p-3 space-y-2 border-blue-200 bg-blue-50/40 dark:border-blue-900/50 dark:bg-blue-950/20"
+                    data-testid="booking-detail-vat-invoice-card"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                        {isCompletedTrip ? 'Hoá đơn VAT (MISA)' : 'Thông tin xuất hoá đơn VAT'}
+                      </div>
+                      {(isCompletedTrip || effectiveInvoice) && !(booking.isTestTrip === true && !effectiveInvoice) && (
+                        <Badge
+                          variant="outline"
+                          className={`text-xs font-medium ${EINVOICE_TONE_BADGE_CLASS[statusView.tone]}`}
+                          data-testid="booking-detail-einvoice-status"
+                        >
+                          {statusView.label}
+                        </Badge>
+                      )}
                     </div>
-                    <div className="flex-1 text-sm space-y-0.5">
-                      <div className="font-semibold">{booking.vatInfo.companyName || '—'}</div>
-                      {booking.vatInfo.taxCode && (
-                        <div className="text-muted-foreground">MST: <span className="font-mono text-foreground">{booking.vatInfo.taxCode}</span></div>
-                      )}
-                      {booking.vatInfo.companyAddress && (
-                        <div className="text-xs text-muted-foreground">{booking.vatInfo.companyAddress}</div>
-                      )}
-                      {booking.vatInfo.invoiceEmail && (
-                        <div className="text-xs text-muted-foreground">Email HĐ: {booking.vatInfo.invoiceEmail}</div>
-                      )}
+
+                    <div className="flex items-start gap-3">
+                      <div className="h-9 w-9 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0 mt-0.5">
+                        <Receipt className="h-4 w-4 text-blue-600" />
+                      </div>
+                      <div className="flex-1 min-w-0 text-sm space-y-1.5">
+                        {hasVatProfile ? (
+                          <div className="space-y-0.5">
+                            <div className="font-semibold">{booking.vatInfo?.companyName || '—'}</div>
+                            {booking.vatInfo?.taxCode && (
+                              <div className="text-muted-foreground">
+                                MST: <span className="font-mono text-foreground">{booking.vatInfo.taxCode}</span>
+                              </div>
+                            )}
+                            {booking.vatInfo?.companyAddress && (
+                              <div className="text-xs text-muted-foreground">{booking.vatInfo.companyAddress}</div>
+                            )}
+                            {booking.vatInfo?.invoiceEmail && (
+                              <div className="text-xs text-muted-foreground">Email HĐ: {booking.vatInfo.invoiceEmail}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-muted-foreground">
+                            Người mua: <span className="font-medium text-foreground">Khách lẻ (Người tiêu dùng)</span>
+                          </div>
+                        )}
+
+                        {(isCompletedTrip || effectiveInvoice) && (
+                          booking.isTestTrip === true && !effectiveInvoice ? (
+                            <div className="text-xs text-muted-foreground italic">
+                              Chuyến test — không phát hành hoá đơn VAT tự động.
+                            </div>
+                          ) : (
+                            <div className="space-y-1 border-t border-blue-200/70 dark:border-blue-800/60 pt-1.5 text-xs">
+                              {(effectiveInvoice?.invSeries || effectiveInvoice?.invNo) && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-muted-foreground">Số hoá đơn:</span>
+                                  {effectiveInvoice.invSeries && (
+                                    <span className="font-mono text-muted-foreground">{effectiveInvoice.invSeries}</span>
+                                  )}
+                                  {effectiveInvoice.invNo && (
+                                    <span className="font-mono font-semibold text-foreground" data-testid="booking-detail-einvoice-invno">
+                                      #{effectiveInvoice.invNo}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {effectiveInvoice?.lookupCode && (
+                                <div className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                                  <span>Mã tra cứu:</span>
+                                  {viewHref ? (
+                                    <a
+                                      href={viewHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-0.5 font-mono text-primary underline-offset-2 hover:underline"
+                                    >
+                                      {effectiveInvoice.lookupCode}
+                                      <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  ) : (
+                                    <span className="font-mono text-foreground">{effectiveInvoice.lookupCode}</span>
+                                  )}
+                                </div>
+                              )}
+
+                              {effectiveInvoice?.issuedAt && (
+                                <div className="text-muted-foreground">
+                                  Phát hành: <span className="font-mono text-foreground">{formatInvoiceTripDate(effectiveInvoice.issuedAt)}</span>
+                                </div>
+                              )}
+
+                              {!effectiveInvoice?.issuedAt && statusView.detail && (
+                                <div className={effectiveInvoice?.status === 'FAILED_PERMANENT' || effectiveInvoice?.status === 'FAILED_RETRYABLE' ? 'text-red-700' : 'text-muted-foreground'}>
+                                  {effectiveInvoice?.lastErrorCode ? `[${effectiveInvoice.lastErrorCode}] ` : ''}
+                                  {statusView.detail}
+                                </div>
+                              )}
+
+                              {(viewHref || pdfHref) && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                  {viewHref && (
+                                    <a
+                                      href={viewHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      data-testid="booking-detail-einvoice-view"
+                                      className="inline-flex h-7 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                                    >
+                                      <ExternalLink className="h-3.5 w-3.5" />
+                                      Xem HĐ MISA
+                                    </a>
+                                  )}
+                                  {pdfHref && (
+                                    <a
+                                      href={pdfHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      data-testid="booking-detail-einvoice-pdf"
+                                      className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2.5 text-xs font-medium text-blue-800 hover:bg-blue-100"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                      Tải PDF
+                                    </a>
+                                  )}
+                                  {viewHref && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={handleCopyInvoiceLink}
+                                      data-testid="booking-detail-einvoice-copy"
+                                      className="h-7 gap-1 px-2.5 text-xs bg-white hover:bg-slate-50"
+                                    >
+                                      {copiedInvoiceLink ? (
+                                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="h-3.5 w-3.5" />
+                                      )}
+                                      {copiedInvoiceLink ? 'Đã copy link' : 'Copy link'}
+                                    </Button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </Card>
-              )}
+                  </Card>
+                );
+              })()}
 
               {/* Driver */}
               <Card className="p-3 space-y-2">

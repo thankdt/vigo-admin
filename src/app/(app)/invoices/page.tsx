@@ -2,10 +2,12 @@
 
 import * as React from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Copy,
   Download,
   ExternalLink,
   Loader2,
@@ -66,7 +68,8 @@ import {
   getInvoiceExportFileName,
   isInvoiceReopenable,
   partitionInvoiceTripsForExport,
-  safeExternalHttpsUrl,
+  resolveMisaPdfDownloadUrl,
+  resolveMisaViewUrl,
   validateReopenInvoiceInput,
   type EInvoiceStatusView,
 } from './invoice-utils';
@@ -163,6 +166,41 @@ export default function InvoicesPage() {
   };
 
   const [downloadingContractId, setDownloadingContractId] = React.useState<string | null>(null);
+  const [copiedInvoiceTripId, setCopiedInvoiceTripId] = React.useState<string | null>(null);
+
+  const copyInvoiceLink = React.useCallback(
+    async (tripId: string, url: string) => {
+      try {
+        if (navigator?.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        setCopiedInvoiceTripId(tripId);
+        setTimeout(() => {
+          setCopiedInvoiceTripId((cur) => (cur === tripId ? null : cur));
+        }, 2000);
+        toast({
+          title: 'Đã sao chép link hoá đơn MISA',
+          description: 'Có thể gửi trực tiếp link tra cứu này cho khách hàng.',
+        });
+      } catch {
+        toast({
+          variant: 'destructive',
+          title: 'Không thể sao chép link',
+          description: 'Vui lòng mở link và sao chép thủ công từ trình duyệt.',
+        });
+      }
+    },
+    [toast],
+  );
 
   const downloadContract = React.useCallback(
     async (bookingId: string) => {
@@ -390,7 +428,8 @@ export default function InvoicesPage() {
               rows.map((trip) => {
                 const inv = trip.invoice ?? null;
                 const statusView = describeEInvoiceStatus(inv);
-                const lookupHref = safeExternalHttpsUrl(inv?.lookupUrl);
+                const viewHref = resolveMisaViewUrl(inv);
+                const pdfHref = resolveMisaPdfDownloadUrl(inv);
                 const reopenable = isInvoiceReopenable(inv);
 
                 return (
@@ -452,9 +491,9 @@ export default function InvoicesPage() {
                         {inv?.lookupCode ? (
                           <div className="flex items-center gap-1 text-muted-foreground">
                             <span>Mã tra cứu:</span>
-                            {lookupHref ? (
+                            {viewHref ? (
                               <a
-                                href={lookupHref}
+                                href={viewHref}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-0.5 font-mono text-primary underline-offset-2 hover:underline"
@@ -471,6 +510,51 @@ export default function InvoicesPage() {
                         {inv?.issuedAt ? (
                           <div className="text-muted-foreground">
                             Phát hành: {formatInvoiceTripDate(inv.issuedAt)}
+                          </div>
+                        ) : null}
+
+                        {(viewHref || pdfHref) ? (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {viewHref ? (
+                              <a
+                                href={viewHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`einvoice-view-link-${trip.id}`}
+                                className="inline-flex h-6 items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Xem HĐ
+                              </a>
+                            ) : null}
+                            {pdfHref ? (
+                              <a
+                                href={pdfHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-testid={`einvoice-pdf-link-${trip.id}`}
+                                className="inline-flex h-6 items-center gap-1 rounded border border-blue-300 bg-blue-50 px-2 text-[11px] font-medium text-blue-800 hover:bg-blue-100"
+                              >
+                                <Download className="h-3 w-3" />
+                                Tải PDF
+                              </a>
+                            ) : null}
+                            {viewHref ? (
+                              <button
+                                type="button"
+                                data-testid={`einvoice-copy-link-${trip.id}`}
+                                onClick={() => copyInvoiceLink(trip.id, viewHref)}
+                                className="inline-flex h-6 items-center gap-1 rounded border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                                title="Sao chép link tra cứu hoá đơn MISA"
+                              >
+                                {copiedInvoiceTripId === trip.id ? (
+                                  <Check className="h-3 w-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                                {copiedInvoiceTripId === trip.id ? 'Đã copy' : 'Copy link'}
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
 

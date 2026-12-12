@@ -550,7 +550,25 @@ export type Booking = {
   // Thông tin xuất hoá đơn VAT riêng của chuyến (nhập lúc đặt hộ / admin tạo / tự đặt chuyến,
   // hoặc snapshot từ hồ sơ khách khi hoàn thành). Null = xuất dạng Khách lẻ / người tiêu dùng.
   vatInfo?: BookingVatInfo | null;
+  // Trạng thái & link hoá đơn điện tử MISA (backend gắn cho chuyến COMPLETED ở danh sách & chi tiết admin).
+  invoice?: BookingEInvoice | null;
 }
+
+export type BookingEInvoice = {
+  id: string;
+  status: string;
+  skipReason: string | null;
+  invNo: string | null;
+  invSeries?: string | null;
+  lookupCode: string | null;
+  lookupUrl: string | null;
+  issuedAt: string | null;
+  invDate: string;
+  attempts: number;
+  lastErrorCode: string | null;
+  lastError: string | null;
+  nextAttemptAt: string | null;
+};
 
 export type BookingVatInfo = {
   companyName?: string | null;
