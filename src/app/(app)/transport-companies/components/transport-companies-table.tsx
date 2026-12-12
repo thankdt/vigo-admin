@@ -36,6 +36,10 @@ import {
   CheckCircle2,
   Download,
   UserRound,
+  Upload,
+  FileText,
+  ExternalLink,
+  Copy,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -44,11 +48,14 @@ import {
   updateTransportCompany,
   deleteTransportCompany,
   assignTransportCompanyOwner,
+  adminUploadContractTemplate,
+  adminDeleteContractTemplate,
   getDrivers,
   getTransportCompanyStats,
   type CompanyStats,
   type HtxDashboardRange,
 } from '@/lib/api';
+import { getImageUrl } from '@/lib/utils';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import type { TransportCompany, Driver } from '@/lib/types';
@@ -86,6 +93,7 @@ type FormData = {
   ownerName: string;
   ownerPhone: string;
   isActive: boolean;
+  isLinkedPartner: boolean;
   // Stored as percent in the form (e.g. 5 = 5%); converted to decimal on submit.
   htxCommissionPercent: string;
   taxCode: string;
@@ -99,6 +107,7 @@ const emptyForm: FormData = {
   ownerName: '',
   ownerPhone: '',
   isActive: true,
+  isLinkedPartner: false,
   htxCommissionPercent: '5',
   taxCode: '',
   address: '',
@@ -137,6 +146,13 @@ export function TransportCompaniesTable() {
   const [formOpen, setFormOpen] = React.useState(false);
   const [formData, setFormData] = React.useState<FormData>(emptyForm);
   const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [editingTemplateInfo, setEditingTemplateInfo] = React.useState<{
+    url: string | null;
+    name: string | null;
+    updatedAt: string | null;
+  }>({ url: null, name: null, updatedAt: null });
+  const [uploadingTemplate, setUploadingTemplate] = React.useState(false);
+  const adminTemplateInputRef = React.useRef<HTMLInputElement | null>(null);
   const [isSaving, setIsSaving] = React.useState(false);
 
   // Delete dialog
@@ -312,17 +328,24 @@ export function TransportCompaniesTable() {
 
   const openCreateForm = () => {
     setEditingId(null);
+    setEditingTemplateInfo({ url: null, name: null, updatedAt: null });
     setFormData(emptyForm);
     setFormOpen(true);
   };
 
   const openEditForm = (company: TransportCompany) => {
     setEditingId(company.id);
+    setEditingTemplateInfo({
+      url: company.contractTemplateUrl ?? null,
+      name: company.contractTemplateName ?? null,
+      updatedAt: company.contractTemplateUpdatedAt ?? null,
+    });
     setFormData({
       name: company.name,
       ownerName: company.ownerName || '',
       ownerPhone: company.ownerPhone || '',
       isActive: company.isActive,
+      isLinkedPartner: Boolean(company.isLinkedPartner),
       htxCommissionPercent: ((company.htxCommissionRate ?? 0.05) * 100).toString(),
       taxCode: company.taxCode ?? '',
       address: company.address ?? '',
@@ -351,6 +374,7 @@ export function TransportCompaniesTable() {
         ownerName: formData.ownerName.trim() || undefined,
         ownerPhone: formData.ownerPhone.trim() || undefined,
         isActive: formData.isActive,
+        isLinkedPartner: formData.isLinkedPartner,
         htxCommissionRate: percentNum / 100,
         taxCode: formData.taxCode.trim() || undefined,
         address: formData.address.trim() || undefined,
@@ -502,11 +526,27 @@ export function TransportCompaniesTable() {
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => openViewDrivers(company)}
                 >
-                  <TableCell data-card="header" className="font-semibold">{company.name}</TableCell>
+                  <TableCell data-card="header" className="font-semibold">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span>{company.name}</span>
+                      {company.isLinkedPartner && (
+                        <Badge className="bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 text-[10px] font-medium">
+                          HTX liên kết
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell data-label="Chủ đơn vị">{company.ownerName || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell data-label="SĐT chủ">{company.ownerPhone || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell data-label="Số tài xế">
-                    <Badge variant="secondary">{company.driverCount ?? 0}</Badge>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant="secondary">{company.driverCount ?? 0}</Badge>
+                      {(company.linkedDriverCount ?? 0) > 0 && (
+                        <Badge className="bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 text-[11px]">
+                          +{company.linkedDriverCount} liên kết
+                        </Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell data-label="Trạng thái">
                     {company.isActive ? (
@@ -696,15 +736,127 @@ export function TransportCompaniesTable() {
                 rows={2}
               />
             </div>
-            {editingId && (
-              <div className="flex items-center justify-between">
-                <Label htmlFor="is-active">Trạng thái hoạt động</Label>
-                <Switch
-                  id="is-active"
-                  checked={formData.isActive}
-                  onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
-                />
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <Label htmlFor="is-linked-partner">HTX liên kết</Label>
+                <p className="text-xs text-muted-foreground">Tiếp nhận và quản lý hồ sơ tài xế liên kết từ HTX ngoài danh sách</p>
               </div>
+              <Switch
+                id="is-linked-partner"
+                checked={formData.isLinkedPartner}
+                onCheckedChange={(checked) => setFormData({ ...formData, isLinkedPartner: checked })}
+              />
+            </div>
+            {editingId && (
+              <>
+                <div className="space-y-2 rounded-md border p-3 bg-muted/30">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-sm font-medium">
+                      <FileText className="h-4 w-4 text-primary" />
+                      Mẫu hợp đồng liên kết
+                    </div>
+                    <input
+                      ref={adminTemplateInputRef}
+                      type="file"
+                      accept=".pdf,.doc,.docx,image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file || !editingId) return;
+                        setUploadingTemplate(true);
+                        try {
+                          const updated = await adminUploadContractTemplate(editingId, file);
+                          setEditingTemplateInfo({
+                            url: updated.contractTemplateUrl,
+                            name: updated.contractTemplateName,
+                            updatedAt: updated.contractTemplateUpdatedAt,
+                          });
+                          toast({ title: 'Đã tải lên mẫu hợp đồng' });
+                          fetchCompanies(searchTerm, currentPage, pageSize);
+                        } catch (err: any) {
+                          toast({ variant: 'destructive', title: 'Lỗi tải mẫu hợp đồng', description: err.message });
+                        } finally {
+                          setUploadingTemplate(false);
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1"
+                      disabled={uploadingTemplate}
+                      onClick={() => adminTemplateInputRef.current?.click()}
+                    >
+                      {uploadingTemplate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                      {editingTemplateInfo.url ? 'Đổi mẫu' : 'Tải mẫu lên'}
+                    </Button>
+                  </div>
+                  {editingTemplateInfo.url ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium">{editingTemplateInfo.name || 'Mẫu hợp đồng'}</span>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-xs gap-1"
+                          onClick={() => window.open(getImageUrl(editingTemplateInfo.url!), '_blank')}
+                        >
+                          <ExternalLink className="h-3 w-3" /> Xem
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-xs text-destructive hover:text-destructive"
+                          onClick={async () => {
+                            if (!editingId) return;
+                            try {
+                              await adminDeleteContractTemplate(editingId);
+                              setEditingTemplateInfo({ url: null, name: null, updatedAt: null });
+                              toast({ title: 'Đã gỡ mẫu hợp đồng' });
+                              fetchCompanies(searchTerm, currentPage, pageSize);
+                            } catch (err: any) {
+                              toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Chưa tải lên mẫu hợp đồng (PDF / Word / Ảnh).</p>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs gap-1 text-indigo-700 dark:text-indigo-300"
+                    onClick={async () => {
+                      const url = `https://htx.vigogroup.vn/htx/contract-submit?tc=${encodeURIComponent(editingId)}`;
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        toast({ title: 'Đã sao chép link nộp hợp đồng cho tài xế' });
+                      } catch {
+                        toast({ title: 'Link nộp hợp đồng', description: url });
+                      }
+                    }}
+                  >
+                    <Copy className="h-3 w-3" /> Copy link nộp HĐ cho tài xế
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="is-active">Trạng thái hoạt động</Label>
+                  <Switch
+                    id="is-active"
+                    checked={formData.isActive}
+                    onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
+                  />
+                </div>
+              </>
             )}
           </div>
           <DialogFooter>

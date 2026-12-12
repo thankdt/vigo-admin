@@ -110,13 +110,19 @@ export type TransportCompany = {
   // Set by admin via "Gán chủ" form — links to a User row with role TRANSPORT_COMPANY_OWNER.
   ownerUserId?: string | null;
   isActive: boolean;
+  isLinkedPartner?: boolean;
   // Decimal 0..1 — 0.05 = 5%. HTX takes this slice of each booking's finalPrice.
   htxCommissionRate?: number;
   taxCode?: string | null;
   address?: string | null;
   htxHotline?: string | null;
   accountingHotline?: string | null;
+  contractTemplateUrl?: string | null;
+  contractTemplateName?: string | null;
+  contractTemplateUpdatedAt?: string | null;
   driverCount?: number;
+  linkedDriverCount?: number;
+  pendingLinkedDriverCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -213,6 +219,8 @@ export type Driver = {
   provinces?: DriverProvince[];
   transportCompanyId?: string;
   transportCompany?: TransportCompany;
+  linkedTransportCompanyId?: string | null;
+  linkedTransportCompany?: TransportCompany | null;
   customTransportCompanyName?: string;
   // SĐT liên hệ HTX tự nhập (chưa xác nhận). Lưu cùng row với name khi tài xế nhập tay
   // ở app — admin xem cell HTX cần thấy cả 2 để liên hệ verify.
@@ -241,6 +249,9 @@ export type Driver = {
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: any;
+  linkedContractFiles?: string[] | null;
+  linkedContractUploadedAt?: string | null;
+  linkedContractUploadedBy?: string | null;
 }
 
 export type BookingStatus = 'CREATED' | 'SEARCHING' | 'PROCESSING' | 'PENDING_MATCHING' | 'ACCEPTED' | 'ARRIVED' | 'PICKED_UP' | 'COMPLETED' | 'CANCELLED' | 'DELIVERY_FAILED' | 'SCHEDULED' | 'DELAYED_WAITING';
@@ -324,6 +335,23 @@ export type DriverEarnings = {
   forgoneCommission?: number;
 };
 
+export type BookingDriverCancelHistoryEntry = {
+  id: string;
+  driverId: string;
+  driverUserId: string;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  driverPlate?: string | null;
+  byAdminUserId?: string | null;
+  byAdminName?: string | null;
+  reason?: string | null;
+  previousStatus?: string | null;
+  reopenedToStatus?: string | null;
+  refundedAmount?: number;
+  acceptedAt?: string | null;
+  cancelledAt: string;
+};
+
 export type Booking = {
   id: string;
   customerId: string;
@@ -354,6 +382,8 @@ export type Booking = {
     phone?: string | null;
     role?: string;
   } | null;
+  driverCancelCount?: number;
+  driverCancelHistory?: BookingDriverCancelHistoryEntry[];
   // Ghi chú của KHÁCH. Cột này ĐI RA APP TÀI XẾ (hiện dưới nhãn "Ghi chú của
   // khách"). Đừng nhét nội dung vận hành nội bộ vào đây — dùng adminNote.
   note?: string | null;
@@ -539,7 +569,25 @@ export type Booking = {
   // Thông tin xuất hoá đơn VAT riêng của chuyến (nhập lúc đặt hộ / admin tạo / tự đặt chuyến,
   // hoặc snapshot từ hồ sơ khách khi hoàn thành). Null = xuất dạng Khách lẻ / người tiêu dùng.
   vatInfo?: BookingVatInfo | null;
+  // Trạng thái & link hoá đơn điện tử MISA (backend gắn cho chuyến COMPLETED ở danh sách & chi tiết admin).
+  invoice?: BookingEInvoice | null;
 }
+
+export type BookingEInvoice = {
+  id: string;
+  status: string;
+  skipReason: string | null;
+  invNo: string | null;
+  invSeries?: string | null;
+  lookupCode: string | null;
+  lookupUrl: string | null;
+  issuedAt: string | null;
+  invDate: string;
+  attempts: number;
+  lastErrorCode: string | null;
+  lastError: string | null;
+  nextAttemptAt: string | null;
+};
 
 export type BookingVatInfo = {
   companyName?: string | null;

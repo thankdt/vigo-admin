@@ -22,13 +22,13 @@ import {
 import { DriverNoteSelect } from './driver-note-select';
 import { subscribeDriverNotePresets } from './driver-note-presets-cache';
 import { Button } from '@/components/ui/button';
-import { MoreHorizontal, ArrowUpDown, Loader2, CheckCircle, CheckCircle2, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Building2, AlertTriangle, Pencil, Check as CheckIcon, X as XIcon, RotateCcw, Ban, LockOpen, Clock, PlayCircle, EyeOff, Eye } from 'lucide-react';
+import { MoreHorizontal, ArrowUpDown, Loader2, CheckCircle, CheckCircle2, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Building2, Handshake, AlertTriangle, Pencil, Check as CheckIcon, X as XIcon, RotateCcw, Ban, LockOpen, Clock, PlayCircle, EyeOff, Eye, Upload, FileText, ExternalLink, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ImageThumbList } from '@/components/ui/image-thumb-list';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
+import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, adminUploadDriverLinkedContract, adminDeleteDriverLinkedContract, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
 import { MultiSelectComboBox } from '@/components/ui/multi-select-combobox';
 import { DriverIssueBadges } from './driver-issue-badges';
 import { DriversFilterBar, EMPTY_FILTERS, hasAnyFilter, type DriverFilters } from './drivers-filter-bar';
@@ -347,6 +347,13 @@ export function DriversTable() {
   const [transportCompanies, setTransportCompanies] = React.useState<TransportCompany[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = React.useState<string>('');
   const [isAssigning, setIsAssigning] = React.useState(false);
+
+  // Assign linked transport company (HTX liên kết) state
+  const [assignLinkedDriver, setAssignLinkedDriver] = React.useState<Driver | null>(null);
+  const [selectedLinkedCompanyId, setSelectedLinkedCompanyId] = React.useState<string>('');
+  const [isAssigningLinked, setIsAssigningLinked] = React.useState(false);
+  const [uploadingLinkedContract, setUploadingLinkedContract] = React.useState(false);
+  const adminLinkedContractInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Inline edit name state (in view-driver detail dialog)
   const [editingName, setEditingName] = React.useState(false);
@@ -813,6 +820,17 @@ export function DriversTable() {
     }
   };
 
+  const openAssignLinkedDialog = async (driver: Driver) => {
+    setAssignLinkedDriver(driver);
+    setSelectedLinkedCompanyId(driver.linkedTransportCompanyId || '');
+    try {
+      const list = await getTransportCompanyList();
+      setTransportCompanies(list);
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: 'Không thể tải danh sách HTX.' });
+    }
+  };
+
   // Vá 1 dòng tài xế tại chỗ (optimistic) — dùng cho tick "đã gọi" / lưu ghi chú CSKH.
   const patchDriverRow = (id: string, patch: Partial<Driver>) =>
     setDrivers((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
@@ -883,6 +901,26 @@ export function DriversTable() {
       toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
     } finally {
       setIsAssigning(false);
+    }
+  };
+
+  const handleAssignLinked = async (targetId: string | null) => {
+    if (!assignLinkedDriver) return;
+    setIsAssigningLinked(true);
+    try {
+      await assignLinkedTransportCompany(assignLinkedDriver.id, targetId);
+      toast({
+        title: 'Thành công',
+        description: targetId ? 'Đã gán HTX liên kết cho tài xế.' : 'Đã gỡ HTX liên kết khỏi tài xế.',
+      });
+      setAssignLinkedDriver(null);
+      setSelectedLinkedCompanyId('');
+      fetchDrivers(activeTab, filters, currentPage, pageSize, sortConfig);
+      refreshNeedsReviewCount();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+    } finally {
+      setIsAssigningLinked(false);
     }
   };
 
@@ -1099,23 +1137,35 @@ export function DriversTable() {
                       </div>
                     </TableCell>
                     <TableCell data-label="Đơn vị vận tải">
-                      {driver.transportCompany ? (
-                        <span className="text-sm font-medium">{driver.transportCompany.name}</span>
-                      ) : driver.customTransportCompanyName ? (
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sm">{driver.customTransportCompanyName}</span>
-                            <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">Chưa xác nhận</Badge>
+                      <div className="flex flex-col gap-1">
+                        {driver.transportCompany ? (
+                          <span className="text-sm font-medium">{driver.transportCompany.name}</span>
+                        ) : driver.customTransportCompanyName ? (
+                          <div className="flex flex-col gap-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm">{driver.customTransportCompanyName}</span>
+                              {!driver.linkedTransportCompany && (
+                                <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">Chưa xác nhận</Badge>
+                              )}
+                            </div>
+                            {driver.customTransportCompanyPhone && (
+                              <span className="text-xs text-muted-foreground">{driver.customTransportCompanyPhone}</span>
+                            )}
                           </div>
-                          {driver.customTransportCompanyPhone && (
-                            <span className="text-xs text-muted-foreground">{driver.customTransportCompanyPhone}</span>
-                          )}
-                        </div>
-                      ) : driver.isIndependentDriver ? (
-                        <Badge variant="secondary">Tài xế độc lập</Badge>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">Chưa cung cấp</span>
-                      )}
+                        ) : driver.isIndependentDriver ? (
+                          <Badge variant="secondary">Tài xế độc lập</Badge>
+                        ) : !driver.linkedTransportCompany ? (
+                          <span className="text-sm text-muted-foreground">Chưa cung cấp</span>
+                        ) : null}
+                        {driver.linkedTransportCompany && (
+                          <div className="flex items-center gap-1 text-xs">
+                            <Badge className="gap-1 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 font-normal">
+                              <Handshake className="h-3 w-3" />
+                              Liên kết: {driver.linkedTransportCompany.name}
+                            </Badge>
+                          </div>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell data-label="Số dư ví" className="text-right tabular-nums whitespace-nowrap">
                       <div className="text-sm">
@@ -1230,6 +1280,9 @@ export function DriversTable() {
                           <DropdownMenuItem onSelect={() => setTimeout(() => setViewDriver(driver), 0)}>Xem chi tiết</DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setTimeout(() => openAssignDialog(driver), 0)}>
                             <Building2 className="mr-2 h-4 w-4" /> Gán đơn vị vận tải
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setTimeout(() => openAssignLinkedDialog(driver), 0)}>
+                            <Handshake className="mr-2 h-4 w-4" /> Gán HTX liên kết
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => setTimeout(() => setWalletDriver(driver), 0)}>
                             <WalletIcon className="mr-2 h-4 w-4" /> Nạp / trừ tiền
@@ -2022,17 +2075,165 @@ export function DriversTable() {
               ) : (
                 <p className="text-sm text-muted-foreground">Chưa cung cấp</p>
               )}
-              {/* Đổi/gán đơn vị vận tải ngay trong dialog chi tiết — mở lại đúng dialog picker
-                  "Gán đơn vị vận tải" sẵn có (đóng dialog chi tiết trước để tránh 2 dialog chồng). */}
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-1"
-                onClick={() => { const d = viewDriver; setViewDriver(null); openAssignDialog(d); }}
-              >
-                <Building2 className="mr-1.5 h-3.5 w-3.5" />
-                {viewDriver.transportCompany ? 'Đổi đơn vị vận tải' : 'Gán đơn vị vận tải'}
-              </Button>
+              {viewDriver.linkedTransportCompany && (
+                <div className="rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      <Handshake className="h-3.5 w-3.5" />
+                      HTX liên kết (đang tiếp nhận hồ sơ & quản lý)
+                    </div>
+                    {(viewDriver.linkedContractFiles?.length ?? 0) > 0 ? (
+                      <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400 text-[11px]">
+                        Đã nộp HĐ ({viewDriver.linkedContractFiles!.length} tệp)
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="border-amber-400 text-amber-700 text-[11px]">
+                        Chưa nộp HĐ
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-sm font-medium">{viewDriver.linkedTransportCompany.name}</p>
+                  {(viewDriver.linkedTransportCompany.ownerName || viewDriver.linkedTransportCompany.ownerPhone) && (
+                    <p className="text-xs text-muted-foreground">
+                      Chủ HTX: {viewDriver.linkedTransportCompany.ownerName || 'N/A'}
+                      {viewDriver.linkedTransportCompany.ownerPhone ? ` · ${viewDriver.linkedTransportCompany.ownerPhone}` : ''}
+                    </p>
+                  )}
+
+                  {/* Hợp đồng liên kết đã ký (Admin xem & upload hộ) */}
+                  <div className="pt-2 border-t border-indigo-200/70 dark:border-indigo-900/60 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium">Hợp đồng liên kết đã ký</span>
+                      <input
+                        ref={adminLinkedContractInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files ?? []);
+                          e.target.value = '';
+                          if (files.length === 0 || !viewDriver) return;
+                          setUploadingLinkedContract(true);
+                          try {
+                            const updated = await adminUploadDriverLinkedContract(viewDriver.id, files, 'append');
+                            patchDriverRow(viewDriver.id, {
+                              linkedContractFiles: updated.linkedContractFiles,
+                              linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                              linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                            });
+                            setViewDriver((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    linkedContractFiles: updated.linkedContractFiles,
+                                    linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                                    linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                                  }
+                                : prev,
+                            );
+                            toast({ title: 'Đã tải lên hợp đồng liên kết' });
+                          } catch (err: any) {
+                            toast({ variant: 'destructive', title: 'Lỗi tải hợp đồng', description: err.message });
+                          } finally {
+                            setUploadingLinkedContract(false);
+                          }
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        disabled={uploadingLinkedContract}
+                        onClick={() => adminLinkedContractInputRef.current?.click()}
+                      >
+                        {uploadingLinkedContract ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                        Tải HĐ lên
+                      </Button>
+                    </div>
+                    {(() => {
+                      const files = Array.isArray(viewDriver.linkedContractFiles) ? viewDriver.linkedContractFiles : [];
+                      const imgs = files.filter((k) => !/\.pdf(\?|$)/i.test(k));
+                      const pdfs = files.filter((k) => /\.pdf(\?|$)/i.test(k));
+                      if (files.length === 0) {
+                        return <p className="text-xs text-muted-foreground">Chưa có tệp hợp đồng nào được tải lên.</p>;
+                      }
+                      return (
+                        <div className="space-y-2">
+                          {imgs.length > 0 && (
+                            <ImageThumbList urls={imgs.map((k) => getImageUrl(k))} altPrefix="Hợp đồng liên kết" />
+                          )}
+                          {pdfs.map((key, idx) => (
+                            <div key={key} className="flex items-center justify-between gap-2 rounded border bg-background px-2.5 py-1.5 text-xs">
+                              <span className="flex items-center gap-1.5 truncate">
+                                <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
+                                Hợp đồng PDF #{idx + 1}
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs gap-1" onClick={() => window.open(getImageUrl(key), '_blank')}>
+                                  <ExternalLink className="h-3 w-3" /> Xem
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-destructive hover:text-destructive"
+                                  onClick={async () => {
+                                    try {
+                                      const updated = await adminDeleteDriverLinkedContract(viewDriver.id, key);
+                                      patchDriverRow(viewDriver.id, {
+                                        linkedContractFiles: updated.linkedContractFiles,
+                                        linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                                        linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                                      });
+                                      setViewDriver((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              linkedContractFiles: updated.linkedContractFiles,
+                                              linkedContractUploadedAt: updated.linkedContractUploadedAt,
+                                              linkedContractUploadedBy: updated.linkedContractUploadedBy,
+                                            }
+                                          : prev,
+                                      );
+                                      toast({ title: 'Đã xoá tệp hợp đồng' });
+                                    } catch (err: any) {
+                                      toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+                                    }
+                                  }}
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2 mt-1">
+                {/* Đổi/gán đơn vị vận tải ngay trong dialog chi tiết — mở lại đúng dialog picker
+                    "Gán đơn vị vận tải" sẵn có (đóng dialog chi tiết trước để tránh 2 dialog chồng). */}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { const d = viewDriver; setViewDriver(null); openAssignDialog(d); }}
+                >
+                  <Building2 className="mr-1.5 h-3.5 w-3.5" />
+                  {viewDriver.transportCompany ? 'Đổi đơn vị vận tải' : 'Gán đơn vị vận tải'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { const d = viewDriver; setViewDriver(null); openAssignLinkedDialog(d); }}
+                >
+                  <Handshake className="mr-1.5 h-3.5 w-3.5" />
+                  {viewDriver.linkedTransportCompany ? 'Đổi / Gỡ HTX liên kết' : 'Gán HTX liên kết'}
+                </Button>
+              </div>
             </div>
           )}
 
@@ -2608,6 +2809,102 @@ export function DriversTable() {
             <Button onClick={handleAssign} disabled={!selectedCompanyId || isAssigning}>
               {isAssigning && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Gán đơn vị
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Assign Linked Transport Company (HTX liên kết) Dialog */}
+      <Dialog
+        open={!!assignLinkedDriver}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAssignLinkedDriver(null);
+            setSelectedLinkedCompanyId('');
+          }
+        }}
+      >
+        <DialogContent className="w-[95vw] sm:max-w-md p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle>Gán HTX liên kết</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <p className="text-sm text-muted-foreground">
+              Chuyển hồ sơ tài xế{' '}
+              <span className="font-semibold text-foreground">
+                {assignLinkedDriver?.name || assignLinkedDriver?.user?.fullName || 'N/A'}
+              </span>{' '}
+              về HTX liên kết để duyệt và quản lý (giữ nguyên HTX gốc trên phù hiệu).
+            </p>
+            {(assignLinkedDriver?.transportCompany?.name || assignLinkedDriver?.customTransportCompanyName) && (
+              <div className="flex items-center gap-2 p-3 bg-muted/50 rounded-md border text-sm">
+                <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span>
+                  HTX gốc:{' '}
+                  <span className="font-medium">
+                    {assignLinkedDriver?.transportCompany?.name || assignLinkedDriver?.customTransportCompanyName}
+                  </span>
+                </span>
+              </div>
+            )}
+            <div className="grid gap-2">
+              <Label>Chọn HTX liên kết</Label>
+              <Command className="border rounded-md">
+                <CommandInput placeholder="Tìm HTX liên kết..." />
+                <CommandList className="max-h-64">
+                  <CommandEmpty>Không tìm thấy HTX nào.</CommandEmpty>
+                  <CommandGroup>
+                    {[...transportCompanies]
+                      .sort((a, b) => Number(Boolean(b.isLinkedPartner)) - Number(Boolean(a.isLinkedPartner)))
+                      .map((c) => (
+                        <CommandItem
+                          key={c.id}
+                          value={`${c.name}__${c.id}`}
+                          onSelect={() => setSelectedLinkedCompanyId(c.id)}
+                        >
+                          <CheckIcon
+                            className={cn('mr-2 h-4 w-4', selectedLinkedCompanyId === c.id ? 'opacity-100' : 'opacity-0')}
+                          />
+                          <span className="flex-1 truncate">{c.name}</span>
+                          {c.isLinkedPartner && (
+                            <Badge className="ml-2 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 text-[10px]">
+                              HTX liên kết
+                            </Badge>
+                          )}
+                        </CommandItem>
+                      ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </div>
+          </div>
+          <DialogFooter className="flex-wrap gap-2">
+            {assignLinkedDriver?.linkedTransportCompanyId && (
+              <Button
+                variant="outline"
+                className="mr-auto text-destructive hover:text-destructive"
+                onClick={() => void handleAssignLinked(null)}
+                disabled={isAssigningLinked}
+              >
+                Gỡ liên kết
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAssignLinkedDriver(null);
+                setSelectedLinkedCompanyId('');
+              }}
+              disabled={isAssigningLinked}
+            >
+              Huỷ
+            </Button>
+            <Button
+              onClick={() => void handleAssignLinked(selectedLinkedCompanyId)}
+              disabled={!selectedLinkedCompanyId || isAssigningLinked}
+            >
+              {isAssigningLinked && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Lưu HTX liên kết
             </Button>
           </DialogFooter>
         </DialogContent>

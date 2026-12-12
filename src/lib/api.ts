@@ -393,6 +393,8 @@ export async function getDrivers(params: {
   phone?: string;
   plate?: string;
   transportCompanyId?: string;
+  linkedTransportCompanyId?: string;
+  hasLinkedTransportCompany?: 'true' | 'false';
   transportCompanyName?: string;
   // Mã tỉnh gis (2 số) trong `driver_service_provinces`. Server echo `meta.provinceCode`.
   provinceCode?: string;
@@ -421,6 +423,8 @@ export async function getDrivers(params: {
   if (params.phone) query.set('phone', params.phone);
   if (params.plate) query.set('plate', params.plate);
   if (params.transportCompanyId) query.set('transportCompanyId', params.transportCompanyId);
+  if (params.linkedTransportCompanyId) query.set('linkedTransportCompanyId', params.linkedTransportCompanyId);
+  if (params.hasLinkedTransportCompany) query.set('hasLinkedTransportCompany', params.hasLinkedTransportCompany);
   if (params.transportCompanyName) query.set('transportCompanyName', params.transportCompanyName);
   if (params.provinceCode) query.set('provinceCode', params.provinceCode);
   if (params.needsReview) query.set('needsReview', params.needsReview);
@@ -1209,6 +1213,30 @@ export async function reassignBooking(bookingId: string, driverId: string): Prom
   const response = await fetchWithAuth(`/bookings/admin/${bookingId}/reassign`, {
     method: 'PUT',
     body: JSON.stringify({ driverId }),
+  });
+  const result = await response.json();
+  return result.data;
+}
+
+export interface AdminReopenBookingResult extends Booking {
+  reopened: boolean;
+  previousStatus?: string;
+  reopenedToStatus?: string;
+  refundedAmount?: number;
+  removedDriverId?: string;
+}
+
+/**
+ * Admin gỡ tài xế khỏi chuyến đã nhận (ACCEPTED / ARRIVED / DELAYED_WAITING) và
+ * tự động phát lại chuyến để tìm tài xế mới.
+ */
+export async function adminReopenBooking(
+  bookingId: string,
+  payload: { reason: string; refundCommission?: boolean },
+): Promise<AdminReopenBookingResult> {
+  const response = await fetchWithAuth(`/bookings/admin/${bookingId}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
   const result = await response.json();
   return result.data;
@@ -2021,7 +2049,7 @@ export async function getTransportCompanies(params: { page?: number; limit?: num
   return response.json();
 }
 
-export async function createTransportCompany(data: { name: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
+export async function createTransportCompany(data: { name: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; isLinkedPartner?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
   const response = await fetchWithAuth('/transport-companies', {
     method: 'POST',
     body: JSON.stringify(data),
@@ -2036,7 +2064,7 @@ export async function getTransportCompany(id: string): Promise<TransportCompany>
   return result.data || result;
 }
 
-export async function updateTransportCompany(id: string, data: { name?: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
+export async function updateTransportCompany(id: string, data: { name?: string; ownerName?: string; ownerPhone?: string; isActive?: boolean; isLinkedPartner?: boolean; htxCommissionRate?: number; taxCode?: string; address?: string; htxHotline?: string; accountingHotline?: string }): Promise<TransportCompany> {
   const response = await fetchWithAuth(`/transport-companies/${id}`, {
     method: 'PUT',
     body: JSON.stringify(data),
@@ -2106,6 +2134,13 @@ export type HtxDriverRow = {
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: any;
+  linkedTransportCompanyId?: string | null;
+  isLinkedDriver?: boolean;
+  originalTransportCompanyName?: string | null;
+  linkedContractFiles?: string[];
+  linkedContractUploadedAt?: string | null;
+  linkedContractUploadedBy?: string | null;
+  hasLinkedContract?: boolean;
 };
 
 export type HtxDriverDetail = {
@@ -2137,6 +2172,13 @@ export type HtxDriverDetail = {
     images?: string[] | string;
   } | null;
   htxConfirmationImage: string | null;
+  linkedTransportCompanyId?: string | null;
+  isLinkedDriver?: boolean;
+  originalTransportCompanyName?: string | null;
+  linkedContractFiles?: string[];
+  linkedContractUploadedAt?: string | null;
+  linkedContractUploadedBy?: string | null;
+  hasLinkedContract?: boolean;
   createdAt: string;
 };
 
@@ -2206,6 +2248,330 @@ export async function htxGetMe(): Promise<TransportCompany> {
   return unwrap<TransportCompany>(response);
 }
 
+async function putFileToPresignedUrl(
+  url: string,
+  file: File,
+  contentType: string,
+): Promise<void> {
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': contentType || file.type || 'application/octet-stream',
+    },
+    body: file,
+  });
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    throw new ApiError({
+      message: 'Tải tệp lên hệ thống lưu trữ không thành công. Vui lòng thử lại.',
+      code: `S3_${response.status}`,
+      httpStatus: response.status,
+      path: 'PUT <R2 presigned URL>',
+      rawMessage: errorText || undefined,
+    });
+  }
+}
+
+export async function htxUploadContractTemplate(file: File): Promise<{
+  id: string;
+  name: string;
+  contractTemplateUrl: string | null;
+  contractTemplateName: string | null;
+  contractTemplateUpdatedAt: string | null;
+}> {
+  const presignRes = await fetchWithAuth('/htx/me/contract-template/presign', {
+    method: 'POST',
+    body: JSON.stringify({
+      filename: file.name,
+      contentType: file.type || undefined,
+      size: file.size || undefined,
+    }),
+  });
+  const presigned = await unwrap<{
+    url: string;
+    key: string;
+    contentType: string;
+    displayName: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, file, presigned.contentType);
+
+  const commitRes = await fetchWithAuth('/htx/me/contract-template', {
+    method: 'POST',
+    body: JSON.stringify({
+      templateKey: presigned.key,
+      templateName: presigned.displayName || file.name,
+    }),
+  });
+  return unwrap(commitRes);
+}
+
+export async function htxDeleteContractTemplate(): Promise<{
+  id: string;
+  contractTemplateUrl: null;
+  contractTemplateName: null;
+  contractTemplateUpdatedAt: null;
+}> {
+  const response = await fetchWithAuth('/htx/me/contract-template', {
+    method: 'DELETE',
+  });
+  return unwrap(response);
+}
+
+export async function htxUploadDriverLinkedContract(
+  driverId: string,
+  files: File[],
+  mode: 'append' | 'replace' = 'append',
+): Promise<HtxDriverDetail> {
+  const presignRes = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract/presign`, {
+    method: 'POST',
+    body: JSON.stringify({
+      files: files.map((f) => ({
+        filename: f.name,
+        contentType: f.type || undefined,
+        size: f.size || undefined,
+      })),
+    }),
+  });
+  const { uploads } = await unwrap<{
+    uploads: Array<{ url: string; key: string; contentType: string }>;
+  }>(presignRes);
+
+  await Promise.all(
+    uploads.map((slot, idx) => putFileToPresignedUrl(slot.url, files[idx], slot.contentType)),
+  );
+
+  const commitRes = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract`, {
+    method: 'POST',
+    body: JSON.stringify({
+      mode,
+      fileKeys: uploads.map((u) => u.key),
+    }),
+  });
+  return unwrap<HtxDriverDetail>(commitRes);
+}
+
+export async function htxDeleteDriverLinkedContract(
+  driverId: string,
+  fileKey?: string,
+): Promise<HtxDriverDetail> {
+  const q = fileKey ? `?key=${encodeURIComponent(fileKey)}` : '';
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/linked-contract${q}`, {
+    method: 'DELETE',
+  });
+  return unwrap<HtxDriverDetail>(response);
+}
+
+export async function adminUploadContractTemplate(
+  companyId: string,
+  file: File,
+): Promise<{
+  id: string;
+  name: string;
+  contractTemplateUrl: string | null;
+  contractTemplateName: string | null;
+  contractTemplateUpdatedAt: string | null;
+}> {
+  const presignRes = await fetchWithAuth(`/transport-companies/${companyId}/contract-template/presign`, {
+    method: 'POST',
+    body: JSON.stringify({
+      filename: file.name,
+      contentType: file.type || undefined,
+      size: file.size || undefined,
+    }),
+  });
+  const presigned = await unwrap<{
+    url: string;
+    key: string;
+    contentType: string;
+    displayName: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, file, presigned.contentType);
+
+  const commitRes = await fetchWithAuth(`/transport-companies/${companyId}/contract-template`, {
+    method: 'POST',
+    body: JSON.stringify({
+      templateKey: presigned.key,
+      templateName: presigned.displayName || file.name,
+    }),
+  });
+  return unwrap(commitRes);
+}
+
+export async function adminDeleteContractTemplate(companyId: string): Promise<void> {
+  await fetchWithAuth(`/transport-companies/${companyId}/contract-template`, {
+    method: 'DELETE',
+  });
+}
+
+export async function adminUploadDriverLinkedContract(
+  driverId: string,
+  files: File[],
+  mode: 'append' | 'replace' = 'append',
+): Promise<{
+  id: string;
+  linkedContractFiles: string[];
+  linkedContractUploadedAt: string | null;
+  linkedContractUploadedBy: string | null;
+  hasLinkedContract: boolean;
+}> {
+  const presignRes = await fetchWithAuth(
+    `/transport-companies/admin/drivers/${driverId}/linked-contract/presign`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        files: files.map((f) => ({
+          filename: f.name,
+          contentType: f.type || undefined,
+          size: f.size || undefined,
+        })),
+      }),
+    },
+  );
+  const { uploads } = await unwrap<{
+    uploads: Array<{ url: string; key: string; contentType: string }>;
+  }>(presignRes);
+
+  await Promise.all(
+    uploads.map((slot, idx) => putFileToPresignedUrl(slot.url, files[idx], slot.contentType)),
+  );
+
+  const commitRes = await fetchWithAuth(
+    `/transport-companies/admin/drivers/${driverId}/linked-contract`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        mode,
+        fileKeys: uploads.map((u) => u.key),
+      }),
+    },
+  );
+  return unwrap(commitRes);
+}
+
+export async function adminDeleteDriverLinkedContract(
+  driverId: string,
+  fileKey?: string,
+): Promise<{
+  id: string;
+  linkedContractFiles: string[];
+  linkedContractUploadedAt: string | null;
+  linkedContractUploadedBy: string | null;
+  hasLinkedContract: boolean;
+}> {
+  const q = fileKey ? `?key=${encodeURIComponent(fileKey)}` : '';
+  const response = await fetchWithAuth(
+    `/transport-companies/admin/drivers/${driverId}/linked-contract${q}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  return unwrap(response);
+}
+
+export type PublicHtxContractTemplate = {
+  id: string;
+  name: string;
+  htxHotline: string | null;
+  contractTemplateUrl: string | null;
+  contractTemplateName: string | null;
+  contractTemplateUpdatedAt: string | null;
+};
+
+export type PublicLinkedContractLookupResult = {
+  maskedName: string;
+  maskedPlate: string | null;
+  requiresPlateVerify: boolean;
+  isApproved: boolean;
+  isBanned: boolean;
+  hasSubmittedContract: boolean;
+  submittedFileCount: number;
+  linkedContractUploadedAt: string | null;
+  htx: PublicHtxContractTemplate;
+};
+
+async function parsePublicApiResponse<T>(response: Response): Promise<T> {
+  let body: any = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const msg =
+      (Array.isArray(body?.message) ? body.message.join(', ') : body?.message) ||
+      body?.error?.message ||
+      `Yêu cầu thất bại (${response.status})`;
+    throw new Error(msg);
+  }
+  return (body && typeof body === 'object' && 'data' in body ? body.data : body) as T;
+}
+
+export async function publicGetHtxContractTemplate(
+  companyId: string,
+): Promise<PublicHtxContractTemplate> {
+  const response = await fetch(
+    `${API_BASE_URL}/htx/public/company/${encodeURIComponent(companyId)}/contract-template`,
+  );
+  return parsePublicApiResponse<PublicHtxContractTemplate>(response);
+}
+
+export async function publicLookupLinkedContractDriver(
+  phone: string,
+): Promise<PublicLinkedContractLookupResult> {
+  const response = await fetch(`${API_BASE_URL}/htx/public/linked-contract/lookup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  return parsePublicApiResponse<PublicLinkedContractLookupResult>(response);
+}
+
+export async function publicSubmitLinkedContract(
+  phone: string,
+  files: File[],
+  plateLast4?: string,
+  mode: 'replace' | 'append' = 'replace',
+): Promise<{
+  fileCount: number;
+  linkedContractUploadedAt: string;
+  htxName: string;
+}> {
+  const presignRes = await fetch(`${API_BASE_URL}/htx/public/linked-contract/presign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone,
+      plateLast4: plateLast4?.trim() || undefined,
+      files: files.map((f) => ({
+        filename: f.name,
+        contentType: f.type || undefined,
+        size: f.size || undefined,
+      })),
+    }),
+  });
+  const { uploads } = await parsePublicApiResponse<{
+    uploads: Array<{ url: string; key: string; contentType: string }>;
+  }>(presignRes);
+
+  await Promise.all(
+    uploads.map((slot, idx) => putFileToPresignedUrl(slot.url, files[idx], slot.contentType)),
+  );
+
+  const commitRes = await fetch(`${API_BASE_URL}/htx/public/linked-contract/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone,
+      plateLast4: plateLast4?.trim() || undefined,
+      mode,
+      fileKeys: uploads.map((u) => u.key),
+    }),
+  });
+  return parsePublicApiResponse(commitRes);
+}
+
 export type HtxDriverListResponse = {
   data: HtxDriverRow[];
   meta: {
@@ -2227,6 +2593,8 @@ export async function htxListDrivers(params: {
   onlineState?: DriverOnlineState;
   isActive?: 'true' | 'false';
   isBanned?: 'true' | 'false';
+  scope?: 'direct' | 'linked' | 'all';
+  hasContract?: 'true' | 'false';
 } = {}): Promise<HtxDriverListResponse> {
   const q = new URLSearchParams({
     page: String(params.page ?? 1),
@@ -2238,6 +2606,8 @@ export async function htxListDrivers(params: {
   if (params.onlineState) q.set('onlineState', params.onlineState);
   if (params.isActive) q.set('isActive', params.isActive);
   if (params.isBanned) q.set('isBanned', params.isBanned);
+  if (params.scope) q.set('scope', params.scope);
+  if (params.hasContract) q.set('hasContract', params.hasContract);
   const response = await fetchWithAuth(`/htx/drivers?${q.toString()}`);
   return unwrap<HtxDriverListResponse>(response);
 }
@@ -3263,6 +3633,16 @@ export async function listAgentOrders(page = 1, limit = 20): Promise<{ data: Age
   return unwrap(await fetchWithAuth(`/agent/orders?page=${page}&limit=${limit}`));
 }
 
+export type AgentBookingInvoice = {
+  status: string;
+  invNo: string | null;
+  invSeries?: string | null;
+  lookupCode: string | null;
+  lookupUrl: string | null;
+  issuedAt: string | null;
+  invDate: string;
+};
+
 // Đặt hộ chuyến-thường (POST /agent/bookings) → "Đơn của tôi". Slim shape from the backend.
 export type AgentBooking = {
   id: string;
@@ -3287,6 +3667,7 @@ export type AgentBooking = {
     companyAddress?: string | null;
     invoiceEmail?: string | null;
   } | null;
+  invoice?: AgentBookingInvoice | null;
   createdAt: string;
 };
 export async function listAgentBookings(page = 1, limit = 50): Promise<{ data: AgentBooking[]; meta: any }> {
@@ -3449,6 +3830,18 @@ export async function assignTransportCompany(driverId: string, transportCompanyI
   const response = await fetchWithAuth(`/drivers/admin/${driverId}/transport-company`, {
     method: 'PUT',
     body: JSON.stringify({ transportCompanyId }),
+  });
+  const result = await response.json();
+  return result.data || result;
+}
+
+export async function assignLinkedTransportCompany(
+  driverId: string,
+  linkedTransportCompanyId: string | null,
+): Promise<Driver> {
+  const response = await fetchWithAuth(`/drivers/admin/${driverId}/linked-transport-company`, {
+    method: 'PUT',
+    body: JSON.stringify({ linkedTransportCompanyId }),
   });
   const result = await response.json();
   return result.data || result;

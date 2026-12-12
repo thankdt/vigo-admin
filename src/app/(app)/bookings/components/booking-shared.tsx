@@ -120,6 +120,37 @@ export function DuplicateTripBadge() {
 }
 
 /**
+ * Chỉ cho phép Admin gỡ tài xế & mở lại tìm tài mới khi chuyến đang có tài xế
+ * và chưa đón khách (`ACCEPTED` / `ARRIVED` / `DELAYED_WAITING`).
+ */
+export function canAdminReopenBooking(
+  booking?: Pick<Booking, 'driverId' | 'status'> | null,
+): boolean {
+  if (!booking?.driverId) return false;
+  return (
+    booking.status === 'ACCEPTED' ||
+    booking.status === 'ARRIVED' ||
+    booking.status === 'DELAYED_WAITING'
+  );
+}
+
+/**
+ * Nhãn nhận diện chuyến từng bị gỡ tài xế / tài xế báo huỷ và được hệ thống tự động mở lại tìm tài mới.
+ */
+export function DriverReopenedBadge({ count }: { count: number }) {
+  if (!count || count <= 0) return null;
+  return (
+    <Badge
+      variant="outline"
+      title={`Chuyến đã gỡ tài xế & tự động phát lại ${count} lần`}
+      className="whitespace-nowrap border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-600 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] px-1.5 py-0"
+    >
+      ↻ TX huỷ{count > 1 ? ` ×${count}` : ''}
+    </Badge>
+  );
+}
+
+/**
  * Nhận diện chuyến do Admin tạo từ cổng quản trị (khác chuyến khách tự đặt và đại lý đặt hộ).
  * Ưu tiên cờ `isAdminCreated` từ backend; fallback cho chuyến lịch sử có tiền tố `[Admin]`
  * trong `note` khi không phải đơn đại lý đặt hộ.

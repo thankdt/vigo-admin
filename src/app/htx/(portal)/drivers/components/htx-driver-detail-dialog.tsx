@@ -21,14 +21,29 @@ import { useToast } from '@/hooks/use-toast';
 import {
   htxApproveDriver,
   htxBanDriver,
+  htxDeleteDriverLinkedContract,
   htxGetDriverDetail,
   htxRejectDriver,
   htxUnbanDriver,
+  htxUploadDriverLinkedContract,
   type HtxDriverDetail,
   type HtxDriverRow,
 } from '@/lib/api';
 import { getImageUrl } from '@/lib/utils';
-import { AlertTriangle, Ban, CheckCircle2, Loader2, LockOpen, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Ban,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  Handshake,
+  Loader2,
+  LockOpen,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react';
 
 const SERVICE_OPTIONS = [
   { value: 'RIDE', label: 'Chở khách (Taxi)' },
@@ -102,17 +117,17 @@ export function HtxApprovalBadge({
   switch (state) {
     case 'approved':
       return (
-        <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
+        <Badge className="whitespace-nowrap bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
           Đã duyệt
         </Badge>
       );
     case 'rejected':
-      return <Badge variant="destructive">Từ chối</Badge>;
+      return <Badge variant="destructive" className="whitespace-nowrap">Từ chối</Badge>;
     case 'unsubmitted':
-      return <Badge variant="outline">Chưa nộp hồ sơ</Badge>;
+      return <Badge variant="outline" className="whitespace-nowrap">Chưa nộp hồ sơ</Badge>;
     default:
       return (
-        <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
+        <Badge className="whitespace-nowrap bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
           Chờ duyệt
         </Badge>
       );
@@ -151,6 +166,9 @@ export function HtxDriverDetailDialog({
   const [unbanConfirmOpen, setUnbanConfirmOpen] = React.useState(false);
   const [unbanNote, setUnbanNote] = React.useState('');
   const [banSubmitting, setBanSubmitting] = React.useState(false);
+  const [uploadingContract, setUploadingContract] = React.useState(false);
+  const [deletingContractKey, setDeletingContractKey] = React.useState<string | null>(null);
+  const contractFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const resetActionState = React.useCallback((enabledServices?: string[] | null) => {
     setAction(null);
@@ -222,6 +240,59 @@ export function HtxDriverDetailDialog({
   const effective = detail ?? driver;
   const isBanned = Boolean(effective.isBanned);
   const canUnban = Boolean(effective.canUnban);
+  const linkedContractFiles = Array.isArray(detail?.linkedContractFiles)
+    ? detail.linkedContractFiles
+    : Array.isArray(driver.linkedContractFiles)
+      ? driver.linkedContractFiles
+      : [];
+  const linkedImageFiles = linkedContractFiles.filter((k) => !/\.pdf(\?|$)/i.test(k));
+  const linkedPdfFiles = linkedContractFiles.filter((k) => /\.pdf(\?|$)/i.test(k));
+  const hasLinkedContract = Boolean(
+    detail?.hasLinkedContract ?? (linkedContractFiles.length > 0 || driver.hasLinkedContract),
+  );
+  const approveBlockedByContract = Boolean(detail?.isLinkedDriver && !hasLinkedContract);
+
+  const handleUploadLinkedContractFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (selected.length === 0) return;
+    setUploadingContract(true);
+    try {
+      const updated = await htxUploadDriverLinkedContract(driver.id, selected, 'append');
+      setDetail(updated);
+      toast({
+        title: 'Đã tải lên hợp đồng',
+        description: `Đã lưu ${selected.length} tệp hợp đồng cho ${displayName}.`,
+      });
+      onSuccess();
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Không thể tải lên hợp đồng',
+        description: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+      });
+    } finally {
+      setUploadingContract(false);
+    }
+  };
+
+  const handleDeleteLinkedContractFile = async (fileKey: string) => {
+    setDeletingContractKey(fileKey);
+    try {
+      const updated = await htxDeleteDriverLinkedContract(driver.id, fileKey);
+      setDetail(updated);
+      toast({ title: 'Đã xoá tệp hợp đồng' });
+      onSuccess();
+    } catch (err: unknown) {
+      toast({
+        variant: 'destructive',
+        title: 'Không thể xoá tệp hợp đồng',
+        description: err instanceof Error ? err.message : 'Vui lòng thử lại.',
+      });
+    } finally {
+      setDeletingContractKey(null);
+    }
+  };
 
   const handleConfirmBan = async () => {
     if (!banReason.trim()) return;
@@ -348,6 +419,12 @@ export function HtxDriverDetailDialog({
                 <p className="text-sm text-muted-foreground">{displayPhone}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <HtxApprovalBadge driver={effective} />
+                  {Boolean(effective.isLinkedDriver) && (
+                    <Badge className="gap-1 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300">
+                      <Handshake className="h-3 w-3" />
+                      Tài xế liên kết
+                    </Badge>
+                  )}
                   {isBanned && (
                     <Badge variant="destructive" className="gap-1">
                       <Ban className="h-3 w-3" />
@@ -376,6 +453,16 @@ export function HtxDriverDetailDialog({
             </div>
           ) : detail ? (
             <>
+              {detail.isLinkedDriver && (
+                <div className="rounded-md border border-indigo-200 bg-indigo-50 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 flex items-start gap-2 text-sm text-indigo-900 dark:text-indigo-200">
+                  <Building2 className="h-4 w-4 text-indigo-600 mt-0.5 shrink-0" />
+                  <div>
+                    <span className="font-semibold">HTX gốc (trên phù hiệu): </span>
+                    <span>{detail.originalTransportCompanyName || 'Chưa khai báo'}</span>
+                  </div>
+                </div>
+              )}
+
               {isBanned && (
                 <div className="rounded-md border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-3 flex items-start gap-2 text-sm text-red-900 dark:text-red-200">
                   <Ban className="h-4 w-4 text-red-600 mt-0.5 shrink-0" />
@@ -491,6 +578,149 @@ export function HtxDriverDetailDialog({
                 </div>
               )}
 
+              {/* Hợp đồng liên kết đã ký (bắt buộc trước khi duyệt tài xế liên kết) */}
+              {detail.isLinkedDriver && (
+                <div className="space-y-3 border-t pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-semibold text-sm">Hợp đồng liên kết đã ký</h4>
+                      {hasLinkedContract ? (
+                        <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
+                          Đã nộp ({linkedContractFiles.length} tệp)
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
+                          Chưa nộp hợp đồng
+                        </Badge>
+                      )}
+                    </div>
+                    <input
+                      ref={contractFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
+                      multiple
+                      className="hidden"
+                      onChange={handleUploadLinkedContractFiles}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs gap-1.5"
+                      disabled={uploadingContract}
+                      onClick={() => contractFileInputRef.current?.click()}
+                    >
+                      {uploadingContract ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      {linkedContractFiles.length > 0 ? 'Tải thêm ảnh / PDF' : 'Tải hợp đồng lên'}
+                    </Button>
+                  </div>
+
+                  {!hasLinkedContract && approvalState !== 'approved' && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 p-3 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                      <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                      <span>
+                        Tài xế liên kết cần ký và tải hợp đồng lên trước khi duyệt tài khoản. Bạn có thể gửi link nộp hợp đồng cho tài xế hoặc tải hộ ảnh/PDF hợp đồng đã ký ngay tại đây.
+                      </span>
+                    </div>
+                  )}
+
+                  {detail.linkedContractUploadedAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Tải lên lúc{' '}
+                      {new Date(detail.linkedContractUploadedAt).toLocaleString('vi-VN')}
+                      {detail.linkedContractUploadedBy
+                        ? ` · Nguồn: ${
+                            detail.linkedContractUploadedBy === 'DRIVER'
+                              ? 'Tài xế tự nộp'
+                              : detail.linkedContractUploadedBy === 'HTX'
+                                ? 'Chủ HTX tải lên'
+                                : 'Admin tải lên'
+                          }`
+                        : ''}
+                    </p>
+                  )}
+
+                  {linkedImageFiles.length > 0 && (
+                    <div className="space-y-1.5">
+                      <ImageThumbList
+                        urls={linkedImageFiles.map((k) => getImageUrl(k))}
+                        altPrefix="Hợp đồng đã ký"
+                      />
+                    </div>
+                  )}
+
+                  {linkedPdfFiles.length > 0 && (
+                    <div className="space-y-2">
+                      {linkedPdfFiles.map((key, idx) => (
+                        <div
+                          key={key}
+                          className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileText className="h-4 w-4 text-primary shrink-0" />
+                            <span className="truncate font-medium">
+                              Hợp đồng PDF #{idx + 1}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-xs gap-1"
+                              onClick={() => window.open(getImageUrl(key), '_blank')}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              Xem PDF
+                            </Button>
+                            {approvalState !== 'approved' && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-destructive hover:text-destructive"
+                                disabled={deletingContractKey === key}
+                                onClick={() => void handleDeleteLinkedContractFile(key)}
+                                title="Xoá tệp này"
+                              >
+                                {deletingContractKey === key ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {linkedImageFiles.length > 0 && approvalState !== 'approved' && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {linkedImageFiles.map((key, idx) => (
+                        <Button
+                          key={key}
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 px-2 text-[11px] text-destructive hover:text-destructive gap-1"
+                          disabled={deletingContractKey === key}
+                          onClick={() => void handleDeleteLinkedContractFile(key)}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Xoá ảnh #{idx + 1}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Dịch vụ */}
               <div className="space-y-2 border-t pt-4">
                 <h4 className="font-semibold text-sm">Dịch vụ được phép</h4>
@@ -545,10 +775,16 @@ export function HtxDriverDetailDialog({
                       {approvalState !== 'approved' && !isBanned && (
                         <Button
                           className="bg-green-600 hover:bg-green-700 text-white"
+                          disabled={approveBlockedByContract}
+                          title={
+                            approveBlockedByContract
+                              ? 'Cần có hợp đồng đã ký được tải lên trước khi duyệt tài xế liên kết'
+                              : undefined
+                          }
                           onClick={() => setAction('approve')}
                         >
                           <CheckCircle2 className="mr-2 h-4 w-4" />
-                          Duyệt tài xế
+                          {approveBlockedByContract ? 'Chưa có HĐ — không thể duyệt' : 'Duyệt tài xế'}
                         </Button>
                       )}
                     </div>

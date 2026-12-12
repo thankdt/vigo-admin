@@ -557,6 +557,10 @@ export default function CrmQueuePage() {
             void load();
             void loadCounts();
           }}
+          onReopened={() => {
+            void load();
+            void loadCounts();
+          }}
         />
       )}
     </div>
