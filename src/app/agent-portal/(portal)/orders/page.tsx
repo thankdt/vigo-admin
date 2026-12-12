@@ -9,7 +9,12 @@ import { useToast } from '@/hooks/use-toast';
 import { listAgentBookings, cancelAgentBooking, downloadBookingContractPdf, AgentBooking } from '@/lib/api';
 import { agentCommissionDisplay } from '@/lib/agent-commission-display';
 import { TipBadge } from '@/app/(app)/bookings/components/booking-shared';
-import { RefreshCw, Loader2, MapPin, XCircle, FileText, Receipt } from 'lucide-react';
+import {
+  describeEInvoiceStatus,
+  resolveMisaPdfDownloadUrl,
+  resolveMisaViewUrl,
+} from '@/app/(app)/invoices/invoice-utils';
+import { RefreshCw, Loader2, MapPin, XCircle, FileText, Receipt, ExternalLink, Download } from 'lucide-react';
 
 // Đủ 14 trạng thái BookingStatus backend có thể trả (raw), nhìn từ góc ĐẠI LÝ — nhãn rõ ràng, không
 // để lộ enum thô. `className` tô màu theo pha: chờ (xám), tài xế đang lo (xanh dương), xong (xanh lá),
@@ -148,6 +153,52 @@ export default function AgentOrdersPage() {
                         {b.vatInfo.taxCode && <span>· MST: {b.vatInfo.taxCode}</span>}
                       </div>
                     )}
+                    {b.status === 'COMPLETED' && (
+                      (() => {
+                        const inv = b.invoice ?? null;
+                        const viewHref = resolveMisaViewUrl(inv);
+                        const statusView = describeEInvoiceStatus(inv as any);
+                        return (
+                          <div
+                            className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap"
+                            data-testid={`agent-order-einvoice-${b.id}`}
+                          >
+                            <Receipt className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span>HĐĐT MISA:</span>
+                            <Badge
+                              variant="outline"
+                              className={
+                                inv?.status === 'ISSUED'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] px-1.5 py-0'
+                                  : 'border-slate-200 bg-slate-50 text-slate-600 text-[10px] px-1.5 py-0'
+                              }
+                            >
+                              {inv?.invNo ? `#${inv.invNo}` : statusView.label}
+                            </Badge>
+                            {inv?.invSeries && (
+                              <span className="font-mono text-[11px]">{inv.invSeries}</span>
+                            )}
+                            {inv?.lookupCode && (
+                              <span className="text-[11px]">
+                                Mã tra cứu:{' '}
+                                {viewHref ? (
+                                  <a
+                                    href={viewHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-mono text-primary hover:underline"
+                                  >
+                                    {inv.lookupCode}
+                                  </a>
+                                ) : (
+                                  <span className="font-mono text-foreground">{inv.lookupCode}</span>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()
+                    )}
                   </div>
                   <div className="text-right shrink-0 space-y-1">
                     <div className="text-sm font-semibold">{fmtVnd(b.finalPrice)}</div>
@@ -168,7 +219,43 @@ export default function AgentOrdersPage() {
                         {c.reason && <span className="block text-[10px] text-muted-foreground/80">{c.reason}</span>}
                       </div>
                     )}
-                    <div className="flex items-center justify-end gap-1 pt-0.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1 pt-0.5">
+                      {b.status === 'COMPLETED' && resolveMisaViewUrl(b.invoice) && (
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <a
+                            href={resolveMisaViewUrl(b.invoice)!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid={`agent-order-einvoice-view-${b.id}`}
+                          >
+                            <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                            Xem HĐ VAT
+                          </a>
+                        </Button>
+                      )}
+                      {b.status === 'COMPLETED' && resolveMisaPdfDownloadUrl(b.invoice) && (
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100"
+                        >
+                          <a
+                            href={resolveMisaPdfDownloadUrl(b.invoice)!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid={`agent-order-einvoice-pdf-${b.id}`}
+                          >
+                            <Download className="mr-1 h-3.5 w-3.5" />
+                            PDF HĐ
+                          </a>
+                        </Button>
+                      )}
                       {HAS_CONTRACT.has(b.status) && (
                         <Button
                           variant="outline"

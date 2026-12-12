@@ -278,6 +278,8 @@ export function validateReopenInvoiceInput(
   return { valid: true, trimmedReason, error: null };
 }
 
+export const MISA_DEFAULT_LOOKUP_ORIGIN = 'https://www.meinvoice.vn';
+
 export function safeExternalHttpsUrl(url: string | null | undefined): string | null {
   if (!url || typeof url !== 'string') return null;
   const trimmed = url.trim();
@@ -288,6 +290,74 @@ export function safeExternalHttpsUrl(url: string | null | undefined): string | n
   } catch {
     return null;
   }
+}
+
+function isMeinvoiceHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return host === 'meinvoice.vn' || host.endsWith('.meinvoice.vn');
+}
+
+/**
+ * Dựng link xem / tra cứu trực tiếp hoá đơn VAT trên MISA meInvoice:
+ * - Nếu backend/DB đã có `lookupUrl` hợp lệ (`https://`):
+ *   + Nếu là `https://*.meinvoice.vn/tra-cuu` mà chưa gắn `?sc=...` và có `lookupCode`, tự động gắn `sc={lookupCode}` để mở thẳng hoá đơn.
+ *   + Ngược lại giữ nguyên URL `https://` đó (kể cả sandbox `https://test.meinvoice.vn/tra-cuu/?sc=...`).
+ * - Nếu `lookupUrl` trống/null (dữ liệu worker chỉ lưu `lookupCode = TransactionID`), tự dựng `https://www.meinvoice.vn/tra-cuu/?sc={lookupCode}`.
+ */
+export function resolveMisaViewUrl(
+  invoice: { lookupCode?: string | null; lookupUrl?: string | null } | null | undefined,
+): string | null {
+  if (!invoice) return null;
+  const code = typeof invoice.lookupCode === 'string' ? invoice.lookupCode.trim() : '';
+  const validUrl = safeExternalHttpsUrl(invoice.lookupUrl);
+
+  if (validUrl) {
+    if (code) {
+      try {
+        const parsed = new URL(validUrl);
+        const isTraCuuPath = parsed.pathname === '/tra-cuu' || parsed.pathname === '/tra-cuu/';
+        if (isMeinvoiceHostname(parsed.hostname) && isTraCuuPath && !parsed.searchParams.has('sc')) {
+          parsed.searchParams.set('sc', code);
+          return parsed.toString();
+        }
+      } catch {
+        // validUrl đã qua new URL() nên nhánh này chỉ phòng thủ.
+      }
+    }
+    return validUrl;
+  }
+
+  if (!code) return null;
+  return `${MISA_DEFAULT_LOOKUP_ORIGIN}/tra-cuu/?sc=${encodeURIComponent(code)}`;
+}
+
+/**
+ * Dựng link tải trực tiếp bản thể hiện PDF của hoá đơn MISA từ `lookupCode` (`TransactionID`):
+ * `{origin}/tra-cuu/downloadhandler.ashx?type=pdf&code={lookupCode}`
+ * (tự động giữ nguyên origin `https://test.meinvoice.vn` trên môi trường sandbox nếu `lookupUrl` trỏ sandbox).
+ */
+export function resolveMisaPdfDownloadUrl(
+  invoice: { lookupCode?: string | null; lookupUrl?: string | null } | null | undefined,
+): string | null {
+  if (!invoice) return null;
+  const code = typeof invoice.lookupCode === 'string' ? invoice.lookupCode.trim() : '';
+  if (!code) return null;
+
+  let origin = MISA_DEFAULT_LOOKUP_ORIGIN;
+  const validUrl = safeExternalHttpsUrl(invoice.lookupUrl);
+  if (validUrl) {
+    try {
+      const parsed = new URL(validUrl);
+      if (!isMeinvoiceHostname(parsed.hostname)) {
+        return null;
+      }
+      origin = parsed.origin;
+    } catch {
+      return null;
+    }
+  }
+
+  return `${origin}/tra-cuu/downloadhandler.ashx?type=pdf&code=${encodeURIComponent(code)}`;
 }
 
 export function isTripWithinDateRange(tripDate: string, range: InvoiceDateRange) {

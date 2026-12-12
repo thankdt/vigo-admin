@@ -35,7 +35,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button, buttonVariants } from '@/components/ui/button';
-import { MoreHorizontal, ArrowUpDown, Loader2, Search, Car, User, Phone, CopyPlus, Store, MapPin, Copy, Send, SlidersHorizontal, AlertTriangle, XCircle, RotateCcw } from 'lucide-react';
+import { MoreHorizontal, ArrowUpDown, Loader2, Search, Car, User, Phone, CopyPlus, Store, MapPin, Copy, Send, SlidersHorizontal, AlertTriangle, XCircle, RotateCcw, ExternalLink, Download, Receipt } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 // Dùng cho công tắc "Hiện cả tài xế đang bận" trong ReassignDialog. Import này từng bị
@@ -52,6 +52,11 @@ import { buildTripPassText } from './booking-pass-utils';
 import { AdminCreatedBadge, canAdminReopenBooking, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DriverReopenedBadge, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge, TipBadge } from './booking-shared';
 import { VoidBookingDialog } from './void-booking-dialog';
 import { ReopenBookingDialog } from './reopen-booking-dialog';
+import {
+  describeEInvoiceStatus,
+  resolveMisaPdfDownloadUrl,
+  resolveMisaViewUrl,
+} from '../../invoices/invoice-utils';
 import type { Route } from '@/lib/types';
 import {
   DRIVER_ONLINE_HINT,
@@ -831,7 +836,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   const visibleTabKeys = tripKind === 'regular' ? tabKeys.filter((k) => k !== 'SCHEDULED') : tabKeys;
 
   // The "Đặt lịch" tab adds a "Giờ hẹn đón" column. Column count for the loading/empty/error rows:
-  // base 8, +1 for COMPLETED (Ngày hoàn thành), +3 for CANCELLED (huỷ cols),
+  // base 8, +2 for COMPLETED (Ngày hoàn thành + Hoá đơn VAT), +3 for CANCELLED (huỷ cols),
   // +1 for the scheduled column — these stack.
   // 2026-08-12: 2 cột gọi khách đã chuyển sang /crm-queue (CRM GĐ1) -> 9 xuống 7.
   // 2026-08-24: thêm cột "Ghi chú" (adminMemo) -> 7 lên 8.
@@ -846,7 +851,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
   const isCancelledTab = activeTab === 'CANCELLED' || activeTab === 'CANCELLED_AFTER_ACCEPT';
   const colSpan =
     8 +
-    (activeTab === 'COMPLETED' ? 1 : 0) +
+    (activeTab === 'COMPLETED' ? 2 : 0) +
     (isCancelledTab ? 3 : 0) +
     (showScheduledCol ? 1 : 0);
 
@@ -1125,15 +1130,18 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                     </Button>
                   </TableHead>
                 )}
-                {/* Tab Hoàn thành: cột thời gian hoàn thành THẬT (completedAt, fallback updatedAt).
+                {/* Tab Hoàn thành: cột thời gian hoàn thành THẬT (completedAt, fallback updatedAt) + cột Hoá đơn VAT MISA.
                     Sort cùng cột với giá trị hiển thị — xem handleTabChange. */}
                 {activeTab === 'COMPLETED' && (
-                  <TableHead>
-                    <Button variant="ghost" onClick={() => requestSort('completedAt')}>
-                      Ngày hoàn thành
-                      <ArrowUpDown className="ml-1 h-3.5 w-3.5 shrink-0" />
-                    </Button>
-                  </TableHead>
+                  <>
+                    <TableHead>
+                      <Button variant="ghost" onClick={() => requestSort('completedAt')}>
+                        Ngày hoàn thành
+                        <ArrowUpDown className="ml-1 h-3.5 w-3.5 shrink-0" />
+                      </Button>
+                    </TableHead>
+                    <TableHead className="whitespace-nowrap">Hoá đơn VAT</TableHead>
+                  </>
                 )}
                 <TableHead>
                   <Button variant="ghost" onClick={() => requestSort('status')}>
@@ -1262,11 +1270,86 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                         completedAt). Không dùng updatedAt trực tiếp vì nó bị bump bởi ghi sau hoàn
                         thành (vd backfill distanceKm). Chỉ hiện ở tab Hoàn thành. */}
                     {activeTab === 'COMPLETED' && (
-                      <TableCell data-label="Ngày hoàn thành" className="tabular-nums text-xs xl:text-sm">
-                        {(booking.completedAt ?? booking.updatedAt)
-                          ? format(new Date(booking.completedAt ?? booking.updatedAt!), "dd/MM/yyyy HH:mm")
-                          : <span className="text-muted-foreground">—</span>}
-                      </TableCell>
+                      <>
+                        <TableCell data-label="Ngày hoàn thành" className="tabular-nums text-xs xl:text-sm">
+                          {(booking.completedAt ?? booking.updatedAt)
+                            ? format(new Date(booking.completedAt ?? booking.updatedAt!), "dd/MM/yyyy HH:mm")
+                            : <span className="text-muted-foreground">—</span>}
+                        </TableCell>
+                        <TableCell
+                          data-label="Hoá đơn VAT"
+                          className="text-xs"
+                          data-testid={`booking-vat-cell-${booking.id}`}
+                        >
+                          {(() => {
+                            if (booking.isTestTrip === true && !booking.invoice) {
+                              return <span className="text-muted-foreground italic">Chuyến test</span>;
+                            }
+                            const inv = booking.invoice ?? null;
+                            const viewHref = resolveMisaViewUrl(inv);
+                            const pdfHref = resolveMisaPdfDownloadUrl(inv);
+                            const statusView = describeEInvoiceStatus(inv);
+
+                            if (!inv) {
+                              return <span className="text-muted-foreground">Chưa tạo HĐĐT</span>;
+                            }
+
+                            return (
+                              <div className="flex flex-col gap-1 items-start">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      'text-[10px] px-1.5 py-0 font-medium',
+                                      inv.status === 'ISSUED'
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                        : inv.status === 'FAILED_PERMANENT' || inv.status === 'FAILED_RETRYABLE'
+                                          ? 'border-red-200 bg-red-50 text-red-700'
+                                          : 'border-slate-200 bg-slate-50 text-slate-700',
+                                    )}
+                                  >
+                                    {inv.invNo ? `#${inv.invNo}` : statusView.label}
+                                  </Badge>
+                                  {inv.invSeries && (
+                                    <span className="font-mono text-[10px] text-muted-foreground">{inv.invSeries}</span>
+                                  )}
+                                </div>
+                                {(viewHref || pdfHref) && (
+                                  <div
+                                    className="flex flex-wrap items-center gap-1"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {viewHref && (
+                                      <a
+                                        href={viewHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        data-testid={`booking-vat-view-${booking.id}`}
+                                        className="inline-flex h-5 items-center gap-0.5 rounded border border-emerald-300 bg-emerald-50 px-1.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100"
+                                      >
+                                        <ExternalLink className="h-2.5 w-2.5" />
+                                        Xem HĐ
+                                      </a>
+                                    )}
+                                    {pdfHref && (
+                                      <a
+                                        href={pdfHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        data-testid={`booking-vat-pdf-${booking.id}`}
+                                        className="inline-flex h-5 items-center gap-0.5 rounded border border-blue-300 bg-blue-50 px-1.5 text-[10px] font-medium text-blue-800 hover:bg-blue-100"
+                                      >
+                                        <Download className="h-2.5 w-2.5" />
+                                        PDF
+                                      </a>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </TableCell>
+                      </>
                     )}
                     <TableCell data-label="Trạng thái">
                       <div className="flex flex-col gap-1 items-start max-xl:flex-row max-xl:flex-wrap max-xl:items-center">
@@ -1294,6 +1377,21 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                           <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 hover:bg-amber-100 text-[10px] px-1.5 py-0">
                             🕐 Hẹn giờ
                           </Badge>
+                        )}
+                        {/* Ở tab Tất cả (activeTab !== 'COMPLETED'), hiện pill bấm mở thẳng HĐ VAT MISA cho đơn đã hoàn thành */}
+                        {activeTab !== 'COMPLETED' && booking.status === 'COMPLETED' && resolveMisaViewUrl(booking.invoice) && (
+                          <a
+                            href={resolveMisaViewUrl(booking.invoice)!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            data-testid={`booking-alltab-vat-link-${booking.id}`}
+                            className="inline-flex items-center gap-0.5 rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100"
+                          >
+                            <Receipt className="h-2.5 w-2.5" />
+                            {booking.invoice?.invNo ? `HĐ #${booking.invoice.invNo}` : 'Xem HĐ VAT'}
+                            <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
                         )}
                         {booking.status === 'PROCESSING' && booking.adminClaimedAt && booking.adminClaimedBy && (
                           <span className="text-[11px] text-muted-foreground">
@@ -1419,6 +1517,18 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                                 {renderStatusMenuItems(booking, false)}
                               </DropdownMenuSubContent>
                             </DropdownMenuSub>
+                          )}
+                          {booking.status === 'COMPLETED' && resolveMisaViewUrl(booking.invoice) && (
+                            <DropdownMenuItem asChild>
+                              <a
+                                href={resolveMisaViewUrl(booking.invoice)!}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <Receipt className="mr-2 h-4 w-4 text-emerald-600" />
+                                Xem hoá đơn VAT (MISA)
+                              </a>
+                            </DropdownMenuItem>
                           )}
                           {booking.status === 'COMPLETED' && (
                             <>
