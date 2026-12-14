@@ -49,7 +49,7 @@ import { getBookings, updateBookingStatus, getAvailableDrivers, reassignBooking,
 import { BookingDetail, CustomerCallBadge } from './booking-detail';
 import { MacroRuleBadge, MacroRuleQuickEditDialog } from './macro-rule-quick-edit-dialog';
 import { buildTripPassText } from './booking-pass-utils';
-import { AdminCreatedBadge, canAdminReopenBooking, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DriverReopenedBadge, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, statusLabelMap, TestTripBadge, TipBadge } from './booking-shared';
+import { AdminCreatedBadge, canAdminReopenBooking, CANCELLED_BY_ROLE_LABEL, CurrentAccountLine, DriverAlertBadges, DriverReopenedBadge, DuplicateTripBadge, FirstTripBadge, formatVnShort, getStatusBadge, isBookingAdminCreated, ProvincePairLine, ScheduleDepartureLine, statusLabelMap, TestTripBadge, TipBadge } from './booking-shared';
 import { VoidBookingDialog } from './void-booking-dialog';
 import { ReopenBookingDialog } from './reopen-booking-dialog';
 import {
@@ -1238,6 +1238,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                         <ProvincePairLine booking={booking} names={provinceNames} className='line-clamp-1 break-words text-xs font-semibold text-muted-foreground' />
                         <span className='line-clamp-2 xl:line-clamp-1 break-words text-xs sm:text-sm'><span className='font-medium'>Điểm đón:</span> {typeof booking.pickupAddress === 'object' ? booking.pickupAddress?.address : booking.pickupAddress ?? 'N/A'}</span>
                         <span className='line-clamp-2 xl:line-clamp-1 break-words text-xs sm:text-sm'><span className='font-medium'>Điểm trả:</span> {typeof booking.dropoffAddress === 'object' ? booking.dropoffAddress?.address : booking.dropoffAddress ?? 'N/A'}</span>
+                        <ScheduleDepartureLine booking={booking} className="mt-0.5" />
                       </div>
                     </TableCell>
                     <TableCell data-label="Giá cước" className="tabular-nums">

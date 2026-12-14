@@ -9,10 +9,12 @@
  * tách file này sinh ra để tránh.
  */
 import * as React from 'react';
-import { Star } from 'lucide-react';
+import { Clock, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { Booking } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { currentAccountIfDiffers } from './account-snapshot';
+import { formatScheduleWindow, isScheduledTripOverdue } from './schedule-window';
 import { provincePairLabel, type ProvinceNameMap } from '@/lib/province-labels';
 
 
@@ -414,4 +416,59 @@ export function ProvincePairLine({ booking, names, className }: {
   const pair = provincePairLabel(booking.pickupProvinceCode, booking.dropoffProvinceCode, names);
   if (!pair) return null;
   return <span className={className} data-testid="province-pair">{pair}</span>;
+}
+
+/**
+ * Dòng "Giờ đi" đặt ngay dưới Điểm đón / Điểm trả trong cột Hành trình cho chuyến hẹn giờ.
+ * Giúp CSKH nhìn ngay ngày giờ khởi hành mà không cần mở chi tiết chuyến:
+ * - Chuyến chưa kết thúc và đã quá mốc đi → màu đỏ + nhãn "Quá giờ".
+ * - Chuyến chưa kết thúc, chưa đến giờ đi → màu hổ phách rõ nét.
+ * - Chuyến đã COMPLETED / CANCELLED → màu xám trung tính, không gắn "Quá giờ".
+ * - Chuyến đi ngay (không có mốc hẹn) → không render.
+ */
+export function ScheduleDepartureLine({
+  booking,
+  nowMs,
+  className,
+}: {
+  booking: Pick<Booking, 'status' | 'scheduledTime' | 'scheduledFromTime' | 'scheduledToTime'>;
+  nowMs?: number;
+  className?: string;
+}) {
+  const scheduleWindow = formatScheduleWindow(
+    booking.scheduledFromTime ?? booking.scheduledTime,
+    booking.scheduledToTime,
+  );
+  if (!scheduleWindow) return null;
+
+  const isTerminal = booking.status === 'COMPLETED' || booking.status === 'CANCELLED';
+  const overdue = isScheduledTripOverdue(booking, nowMs);
+
+  return (
+    <span
+      data-testid="booking-schedule-line"
+      className={cn(
+        'inline-flex items-center gap-1.5 flex-wrap text-xs tabular-nums',
+        overdue
+          ? 'text-red-600 dark:text-red-400 font-medium'
+          : isTerminal
+            ? 'text-muted-foreground'
+            : 'text-amber-700 dark:text-amber-400 font-medium',
+        className,
+      )}
+    >
+      <Clock className="h-3 w-3 shrink-0" />
+      <span>
+        <span className="font-medium">Giờ đi:</span> {scheduleWindow}
+      </span>
+      {overdue && (
+        <span
+          data-testid="booking-schedule-overdue"
+          className="inline-flex items-center rounded px-1.5 py-0 text-[10px] font-semibold bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+        >
+          Quá giờ
+        </span>
+      )}
+    </span>
+  );
 }
