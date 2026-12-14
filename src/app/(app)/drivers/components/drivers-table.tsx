@@ -568,6 +568,14 @@ export function DriversTable() {
         plate: f.plate || undefined,
         provinceCode: f.provinceCode || undefined,
         transportCompanyName: f.transportCompanyName || undefined,
+        htxPartnerType: f.htxPartnerType || undefined,
+        ...(f.htxPartnerCompanyId
+          ? f.htxPartnerType === 'direct'
+            ? { transportCompanyId: f.htxPartnerCompanyId }
+            : f.htxPartnerType === 'linked'
+              ? { linkedTransportCompanyId: f.htxPartnerCompanyId }
+              : { anyTransportCompanyId: f.htxPartnerCompanyId }
+          : {}),
         unconfirmedTransportCompany: f.unconfirmedTransportCompany ? 'true' : undefined,
         csCalled: f.csCalled || undefined,
         csLastCallType: f.csLastCallType || undefined,

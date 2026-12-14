@@ -9,11 +9,13 @@ import { Label } from '@/components/ui/label';
 import { Combobox } from '@/components/ui/combobox';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
-import { getSurvivingProvinces } from '@/lib/api';
-import type { AdminUnit } from '@/lib/types';
+import { getSurvivingProvinces, getTransportCompanyList } from '@/lib/api';
+import type { AdminUnit, TransportCompany } from '@/lib/types';
 import { provinceOptionLabel, selectableProvinces } from './driver-provinces';
 import { DRIVER_CALL_TYPE_LABEL, DRIVER_CALL_TYPE_ORDER } from '@/lib/cskh-call-labels';
 import { DRIVER_ONLINE_LABEL, type DriverOnlineState } from '@/lib/driver-presence';
+
+export type HtxPartnerFilter = '' | 'partner' | 'direct' | 'linked' | 'none';
 
 export type DriverFilters = {
   name: string;
@@ -24,6 +26,11 @@ export type DriverFilters = {
   // Free-text search against both registered transportCompany.name and the
   // driver's self-declared customTransportCompanyName.
   transportCompanyName: string;
+  // Phân loại partner HTX: '' = tất cả, 'partner' = trực tiếp hoặc liên kết,
+  // 'direct' = HTX trực tiếp, 'linked' = HTX liên kết, 'none' = chưa có HTX đối tác.
+  htxPartnerType: HtxPartnerFilter;
+  // Lọc theo 1 HTX cụ thể (UUID trong transport_company; '' = tất cả HTX).
+  htxPartnerCompanyId: string;
   // True = only drivers who self-declared a transport company name but have no
   // confirmed transportCompanyId yet.
   unconfirmedTransportCompany: boolean;
@@ -48,6 +55,8 @@ export const EMPTY_FILTERS: DriverFilters = {
   plate: '',
   provinceCode: '',
   transportCompanyName: '',
+  htxPartnerType: '',
+  htxPartnerCompanyId: '',
   unconfirmedTransportCompany: false,
   csCalled: '',
   csLastCallType: '',
@@ -61,6 +70,7 @@ export const EMPTY_FILTERS: DriverFilters = {
 export function hasAnyFilter(f: DriverFilters): boolean {
   return Boolean(
     f.name || f.phone || f.plate || f.provinceCode || f.transportCompanyName ||
+    f.htxPartnerType || f.htxPartnerCompanyId ||
     f.unconfirmedTransportCompany || f.csCalled || f.csLastCallType || f.csNeverWorked ||
     f.csWorkedFrom || f.csWorkedTo || f.tripReceiveHidden || f.onlineState,
   );
@@ -70,6 +80,16 @@ const ALL_PROVINCES_VALUE = '__all__';
 const ALL_CS_VALUE = '__all_cs__';
 const ALL_CS_TYPE_VALUE = '__all_cs_type__';
 const ALL_HIDDEN_LOCK_VALUE = '__all_hidden_lock__';
+const ALL_HTX_PARTNER_VALUE = '__all_htx_partner__';
+const ALL_HTX_COMPANY_VALUE = '__all_htx_company__';
+
+const HTX_PARTNER_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: ALL_HTX_PARTNER_VALUE, label: 'HTX đối tác: tất cả' },
+  { value: 'partner', label: 'Đã partner HTX (trực tiếp / liên kết)' },
+  { value: 'direct', label: 'HTX trực tiếp' },
+  { value: 'linked', label: 'HTX liên kết' },
+  { value: 'none', label: 'Chưa có HTX đối tác' },
+];
 // Nút lọc nhanh trạng thái kết nối: đặt nổi bật ngay đầu bảng trên cả desktop & mobile.
 const ONLINE_PILL_OPTIONS: Array<{
   value: '' | DriverOnlineState;
@@ -114,6 +134,7 @@ export function DriversFilterBar({
   showOnlineState?: boolean;
 }) {
   const [provinces, setProvinces] = React.useState<AdminUnit[]>([]);
+  const [transportCompanies, setTransportCompanies] = React.useState<TransportCompany[]>([]);
   const [mobileExpanded, setMobileExpanded] = React.useState(false);
   const isMobile = useIsMobile();
 
@@ -121,6 +142,8 @@ export function DriversFilterBar({
     (value.plate ? 1 : 0) +
     (value.provinceCode ? 1 : 0) +
     (value.transportCompanyName ? 1 : 0) +
+    (value.htxPartnerType ? 1 : 0) +
+    (value.htxPartnerCompanyId ? 1 : 0) +
     (value.unconfirmedTransportCompany ? 1 : 0) +
     (value.csCalled ? 1 : 0) +
     (value.csLastCallType ? 1 : 0) +
@@ -131,6 +154,13 @@ export function DriversFilterBar({
   React.useEffect(() => {
     getSurvivingProvinces()
       .then((list) => setProvinces(selectableProvinces(list)))
+      .catch(() => { /* dropdown stays empty if it fails; user can still use other filters */ });
+  }, []);
+
+  React.useEffect(() => {
+    if (typeof getTransportCompanyList !== 'function') return;
+    getTransportCompanyList()
+      .then((list) => setTransportCompanies(Array.isArray(list) ? list : []))
       .catch(() => { /* dropdown stays empty if it fails; user can still use other filters */ });
   }, []);
 
@@ -145,6 +175,25 @@ export function DriversFilterBar({
     ],
     [provinces],
   );
+
+  const htxCompanyOptions = React.useMemo(() => {
+    const sorted = [...transportCompanies].sort((a, b) => {
+      if (value.htxPartnerType === 'linked') {
+        const diff = Number(Boolean(b.isLinkedPartner)) - Number(Boolean(a.isLinkedPartner));
+        if (diff !== 0) return diff;
+      }
+      return a.name.localeCompare(b.name, 'vi');
+    });
+    return [
+      { value: ALL_HTX_COMPANY_VALUE, label: 'Tất cả HTX' },
+      ...sorted.map((c) => ({
+        value: c.id,
+        label: c.name,
+        hint: c.isLinkedPartner ? 'HTX liên kết' : undefined,
+        keywords: c.province ? [c.province] : undefined,
+      })),
+    ];
+  }, [transportCompanies, value.htxPartnerType]);
 
   return (
     <div className="space-y-3 pb-4">
@@ -272,9 +321,12 @@ export function DriversFilterBar({
                   onChange({
                     ...value,
                     unconfirmedTransportCompany: checked === true,
-                    // When toggled on, clear the name search (the toggle filters the
-                    // full unconfirmed-HTX group regardless of typed text).
+                    // When toggled on, clear the name search and conflicting HTX partner filters
+                    // (the toggle filters the full unconfirmed-HTX group regardless of typed text).
                     transportCompanyName: checked === true ? '' : value.transportCompanyName,
+                    htxPartnerCompanyId: checked === true ? '' : value.htxPartnerCompanyId,
+                    htxPartnerType:
+                      checked === true && value.htxPartnerType !== 'none' ? '' : value.htxPartnerType,
                   })
                 }
               />
@@ -346,6 +398,46 @@ export function DriversFilterBar({
           </div>
         </div>
         <div className="grid grid-cols-1 items-center gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
+          <Combobox
+            options={HTX_PARTNER_OPTIONS}
+            selectedValue={value.htxPartnerType || ALL_HTX_PARTNER_VALUE}
+            onSelect={(v) => {
+              const nextType: HtxPartnerFilter =
+                !v || v === ALL_HTX_PARTNER_VALUE ? '' : (v as HtxPartnerFilter);
+              onChange({
+                ...value,
+                htxPartnerType: nextType,
+                htxPartnerCompanyId: nextType === 'none' ? '' : value.htxPartnerCompanyId,
+                unconfirmedTransportCompany:
+                  nextType === 'partner' || nextType === 'direct' || nextType === 'linked'
+                    ? false
+                    : value.unconfirmedTransportCompany,
+              });
+            }}
+            placeholder="HTX đối tác: tất cả"
+            searchPlaceholder="Lọc phân loại HTX..."
+            noResultsText="Không có."
+          />
+          <Combobox
+            options={htxCompanyOptions}
+            selectedValue={value.htxPartnerCompanyId || ALL_HTX_COMPANY_VALUE}
+            onSelect={(v) => {
+              const nextCompanyId = !v || v === ALL_HTX_COMPANY_VALUE ? '' : v;
+              onChange({
+                ...value,
+                htxPartnerCompanyId: nextCompanyId,
+                htxPartnerType:
+                  nextCompanyId && value.htxPartnerType === 'none' ? '' : value.htxPartnerType,
+                unconfirmedTransportCompany: nextCompanyId
+                  ? false
+                  : value.unconfirmedTransportCompany,
+              });
+            }}
+            placeholder="Tất cả HTX"
+            searchPlaceholder="Tìm HTX..."
+            noResultsText="Không có HTX phù hợp."
+            disabled={value.unconfirmedTransportCompany || value.htxPartnerType === 'none'}
+          />
           <Combobox
             options={[
               { value: ALL_HIDDEN_LOCK_VALUE, label: 'Khoá ẩn chuyến: tất cả' },
