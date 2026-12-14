@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatScheduleWindow } from './schedule-window';
+import { formatScheduleWindow, isScheduledTripOverdue } from './schedule-window';
 
 describe('formatScheduleWindow', () => {
   it('khung giờ trong cùng ngày VN → hiện CẢ HAI mốc, ngày viết một lần', () => {
@@ -39,5 +39,78 @@ describe('formatScheduleWindow', () => {
     expect(formatScheduleWindow(null)).toBeNull();
     expect(formatScheduleWindow(undefined, '2026-08-17T02:30:00.000Z')).toBeNull();
     expect(formatScheduleWindow('rác', '2026-08-17T02:30:00.000Z')).toBeNull();
+  });
+});
+
+describe('isScheduledTripOverdue', () => {
+  const NOW = Date.parse('2026-12-14T09:00:00.000Z'); // 16:00 VN
+
+  it('chuyến có khung [from, to]: đang trong khung hoặc tương lai → false, quá mốc cuối → true', () => {
+    expect(
+      isScheduledTripOverdue(
+        {
+          status: 'SCHEDULED',
+          scheduledFromTime: '2026-12-14T09:30:00.000Z',
+          scheduledToTime: '2026-12-14T10:30:00.000Z',
+        },
+        NOW,
+      ),
+    ).toBe(false);
+
+    expect(
+      isScheduledTripOverdue(
+        {
+          status: 'ACCEPTED',
+          scheduledFromTime: '2026-12-14T08:30:00.000Z',
+          scheduledToTime: '2026-12-14T09:30:00.000Z',
+        },
+        NOW,
+      ),
+    ).toBe(false);
+
+    expect(
+      isScheduledTripOverdue(
+        {
+          status: 'ACCEPTED',
+          scheduledFromTime: '2026-12-14T07:00:00.000Z',
+          scheduledToTime: '2026-12-14T08:30:00.000Z',
+        },
+        NOW,
+      ),
+    ).toBe(true);
+  });
+
+  it('chuyến 1 mốc (chỉ scheduledTime): quá mốc đi và chưa xong → true', () => {
+    expect(
+      isScheduledTripOverdue(
+        { status: 'PICKED_UP', scheduledTime: '2026-12-14T08:00:00.000Z' },
+        NOW,
+      ),
+    ).toBe(true);
+    expect(
+      isScheduledTripOverdue(
+        { status: 'SCHEDULED', scheduledTime: '2026-12-15T01:00:00.000Z' },
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it('chuyến đã COMPLETED hoặc CANCELLED dù quá giờ đi → luôn false', () => {
+    expect(
+      isScheduledTripOverdue(
+        { status: 'COMPLETED', scheduledTime: '2026-12-10T01:00:00.000Z' },
+        NOW,
+      ),
+    ).toBe(false);
+    expect(
+      isScheduledTripOverdue(
+        { status: 'CANCELLED', scheduledTime: '2026-12-10T01:00:00.000Z' },
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it('chuyến đi ngay (không có scheduledTime/scheduledFromTime) → false', () => {
+    expect(isScheduledTripOverdue({ status: 'ACCEPTED', scheduledTime: null }, NOW)).toBe(false);
   });
 });
