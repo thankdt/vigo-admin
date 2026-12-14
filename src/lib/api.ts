@@ -394,6 +394,8 @@ export async function getDrivers(params: {
   plate?: string;
   transportCompanyId?: string;
   linkedTransportCompanyId?: string;
+  anyTransportCompanyId?: string;
+  htxPartnerType?: 'partner' | 'direct' | 'linked' | 'none';
   hasLinkedTransportCompany?: 'true' | 'false';
   transportCompanyName?: string;
   // Mã tỉnh gis (2 số) trong `driver_service_provinces`. Server echo `meta.provinceCode`.
@@ -412,7 +414,15 @@ export async function getDrivers(params: {
   onlineState?: DriverOnlineState;
   sort?: 'name' | 'isApproved' | 'createdAt' | 'csLastCallAt';
   order?: 'asc' | 'desc';
-} = {}): Promise<GetApiResponse<Driver> & { meta?: { onlineState?: string; provinceCode?: string; presenceUnavailable?: boolean } }> {
+} = {}): Promise<GetApiResponse<Driver> & {
+  meta?: {
+    onlineState?: string;
+    provinceCode?: string;
+    htxPartnerType?: string;
+    anyTransportCompanyId?: string;
+    presenceUnavailable?: boolean;
+  };
+}> {
   const query = new URLSearchParams({
     page: params.page?.toString() || '1',
     limit: params.limit?.toString() || '20',
@@ -424,6 +434,8 @@ export async function getDrivers(params: {
   if (params.plate) query.set('plate', params.plate);
   if (params.transportCompanyId) query.set('transportCompanyId', params.transportCompanyId);
   if (params.linkedTransportCompanyId) query.set('linkedTransportCompanyId', params.linkedTransportCompanyId);
+  if (params.anyTransportCompanyId) query.set('anyTransportCompanyId', params.anyTransportCompanyId);
+  if (params.htxPartnerType) query.set('htxPartnerType', params.htxPartnerType);
   if (params.hasLinkedTransportCompany) query.set('hasLinkedTransportCompany', params.hasLinkedTransportCompany);
   if (params.transportCompanyName) query.set('transportCompanyName', params.transportCompanyName);
   if (params.provinceCode) query.set('provinceCode', params.provinceCode);
