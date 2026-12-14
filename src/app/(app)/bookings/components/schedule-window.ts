@@ -42,3 +42,29 @@ export function formatScheduleWindow(
   if (to.date === from.date) return `${from.time} → ${to.time} — ${from.date}`;
   return `${from.time} ${from.date} → ${to.time} ${to.date}`;
 }
+
+const TERMINAL_BOOKING_STATUSES = new Set(['COMPLETED', 'CANCELLED']);
+
+/**
+ * Kiểm tra chuyến hẹn giờ đã quá mốc đi nhưng vẫn chưa hoàn thành / chưa huỷ.
+ *
+ * - Chuyến có khung [from, to] hợp lệ (to > from): tính quá giờ khi `nowMs > toMs`.
+ * - Chuyến 1 mốc (chỉ `from` / `scheduledTime`): tính quá giờ khi `nowMs > fromMs`.
+ * - Chuyến đã COMPLETED / CANCELLED hoặc không có mốc hẹn → luôn `false`.
+ */
+export function isScheduledTripOverdue(
+  booking: {
+    status?: string | null;
+    scheduledTime?: string | null;
+    scheduledFromTime?: string | null;
+    scheduledToTime?: string | null;
+  },
+  nowMs: number = Date.now(),
+): boolean {
+  if (booking.status && TERMINAL_BOOKING_STATUSES.has(booking.status)) return false;
+  const from = partsVn(booking.scheduledFromTime ?? booking.scheduledTime);
+  if (!from) return false;
+  const to = partsVn(booking.scheduledToTime);
+  const deadlineMs = to && to.ms > from.ms ? to.ms : from.ms;
+  return nowMs > deadlineMs;
+}
