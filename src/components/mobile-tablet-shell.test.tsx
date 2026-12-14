@@ -47,6 +47,7 @@ vi.mock('@/lib/api', () => ({
   getSurvivingProvinces: vi.fn(async () => [
     { id: 1, name: 'Hải Phòng', level: 'PROVINCE', gisCode: '31' },
   ]),
+  getTransportCompanyList: vi.fn(async () => []),
   changeOwnPassword: vi.fn(),
 }));
 

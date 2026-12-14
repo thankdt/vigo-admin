@@ -114,6 +114,7 @@ export type TransportCompany = {
   // Decimal 0..1 — 0.05 = 5%. HTX takes this slice of each booking's finalPrice.
   htxCommissionRate?: number;
   taxCode?: string | null;
+  province?: string | null;
   address?: string | null;
   htxHotline?: string | null;
   accountingHotline?: string | null;

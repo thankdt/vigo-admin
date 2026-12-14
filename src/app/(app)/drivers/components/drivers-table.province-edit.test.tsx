@@ -27,6 +27,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('@/lib/api', () => ({
   getDrivers: vi.fn(),
   getSurvivingProvinces: vi.fn(),
+  getTransportCompanyList: vi.fn(async () => []),
   updateDriverProvinces: vi.fn(),
   updateDriverServices: vi.fn(),
   updateDriverProfile: vi.fn(),
