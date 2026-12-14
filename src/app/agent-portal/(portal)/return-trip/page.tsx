@@ -49,6 +49,7 @@ import {
   Copy,
   Info,
   ChevronRight,
+  X,
 } from 'lucide-react';
 
 interface AddressPoint {
@@ -176,7 +177,11 @@ export default function ReturnTripPage() {
     createInitialRetailPassenger(),
   ]);
   const [retailNote, setRetailNote] = React.useState('');
-  const [retailTotalPriceStr, setRetailTotalPriceStr] = React.useState('');
+  const [retailTotalPriceStr, setRetailTotalPriceStr] = React.useState(() =>
+    getReturnTripFloorPrice(1).toString(),
+  );
+  // Ghi nhận tài xế đã tự sửa / xoá ô giá cước để effect auto-prefill không ghi đè lại giá sàn.
+  const retailPriceTouchedRef = React.useRef(false);
 
   // ── SUBMISSION & RESULT STATES ───────────────────────────────────────
   const [submitting, setSubmitting] = React.useState(false);
@@ -257,12 +262,41 @@ export default function ReturnTripPage() {
   const isRetailPriceBelowFloor =
     retailCustomPriceTotal <= 0 || retailCustomPriceTotal < retailFloorPrice;
 
-  // Auto-prefill tổng giá cước chuyến đi khi chưa nhập
+  // Auto-prefill giá sàn khi số khách lẻ thay đổi và tài xế CHƯA tự sửa/xoá ô giá.
+  // Không đưa `retailTotalPriceStr` vào deps để tránh vừa xoá trắng ô giá là bị điền lại ngay.
   React.useEffect(() => {
-    if (retailFloorPrice > 0 && !retailTotalPriceStr) {
+    if (retailFloorPrice > 0 && !retailPriceTouchedRef.current) {
       setRetailTotalPriceStr(retailFloorPrice.toString());
     }
-  }, [retailFloorPrice, retailTotalPriceStr]);
+  }, [retailFloorPrice]);
+
+  // Nếu con trỏ đang đứng ngay sau dấu '.' phân cách nghìn (vd "150.|000") và bấm Backspace,
+  // trình duyệt chỉ xoá dấu '.' → chuỗi số vẫn nguyên "150000" nên tưởng bị kẹt. Xoá chữ số đứng
+  // ngay trước dấu '.' đó để thao tác Backspace tự nhiên trên cả mobile WebView lẫn desktop.
+  const handleFormattedPriceKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    setValue: (nextRaw: string) => void,
+    onTouch?: () => void,
+  ) => {
+    if (e.key !== 'Backspace') return;
+    const input = e.currentTarget;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    if (start == null || end == null || start !== end || start <= 0) return;
+    const displayed = input.value;
+    if (/\d/.test(displayed[start - 1])) return;
+
+    // Tìm chữ số gần nhất bên trái ký tự phân cách để xoá nó.
+    let digitPos = start - 1;
+    while (digitPos >= 0 && !/\d/.test(displayed[digitPos])) {
+      digitPos -= 1;
+    }
+    if (digitPos < 0) return;
+    e.preventDefault();
+    const nextDisplayed = displayed.slice(0, digitPos) + displayed.slice(digitPos + 1);
+    onTouch?.();
+    setValue(nextDisplayed.replace(/\D/g, ''));
+  };
 
   const updateRetailPassenger = (index: number, updates: Partial<RetailPassengerItem>) => {
     setRetailPassengers((prev) => {
@@ -574,7 +608,8 @@ export default function ReturnTripPage() {
 
     setRetailPassengers([createInitialRetailPassenger()]);
     setRetailNote('');
-    setRetailTotalPriceStr('');
+    retailPriceTouchedRef.current = false;
+    setRetailTotalPriceStr(getReturnTripFloorPrice(1).toString());
   };
 
   // ── SUCCESS VIEW ─────────────────────────────────────────────────────
@@ -1210,14 +1245,25 @@ export default function ReturnTripPage() {
                           ? groupCustomPrice.toLocaleString('vi-VN')
                           : groupCustomPriceStr
                       }
+                      onKeyDown={(e) => handleFormattedPriceKeyDown(e, setGroupCustomPriceStr)}
                       onChange={(e) => {
                         const raw = e.target.value.replace(/\D/g, '');
                         setGroupCustomPriceStr(raw);
                       }}
-                      className={`text-lg font-bold pr-10 ${
+                      className={`text-lg font-bold ${groupCustomPriceStr ? 'pr-16' : 'pr-10'} ${
                         isGroupPriceBelowFloor ? 'border-rose-500 focus-visible:ring-rose-500' : ''
                       }`}
                     />
+                    {groupCustomPriceStr && (
+                      <button
+                        type="button"
+                        aria-label="Xoá giá cước"
+                        onClick={() => setGroupCustomPriceStr('')}
+                        className="absolute right-8 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-semibold">
                       ₫
                     </span>
@@ -1445,7 +1491,10 @@ export default function ReturnTripPage() {
                     {retailFloorPrice > 0 && (
                       <button
                         type="button"
-                        onClick={() => setRetailTotalPriceStr(retailFloorPrice.toString())}
+                        onClick={() => {
+                          retailPriceTouchedRef.current = true;
+                          setRetailTotalPriceStr(retailFloorPrice.toString());
+                        }}
                         className="text-xs text-primary hover:underline"
                       >
                         Điền giá tối thiểu ({fmtVnd(retailFloorPrice)})
@@ -1463,16 +1512,35 @@ export default function ReturnTripPage() {
                           ? retailCustomPriceTotal.toLocaleString('vi-VN')
                           : retailTotalPriceStr
                       }
+                      onKeyDown={(e) =>
+                        handleFormattedPriceKeyDown(e, setRetailTotalPriceStr, () => {
+                          retailPriceTouchedRef.current = true;
+                        })
+                      }
                       onChange={(e) => {
+                        retailPriceTouchedRef.current = true;
                         const raw = e.target.value.replace(/\D/g, '');
                         setRetailTotalPriceStr(raw);
                       }}
-                      className={`text-lg font-bold pr-10 ${
+                      className={`text-lg font-bold ${retailTotalPriceStr ? 'pr-16' : 'pr-10'} ${
                         isRetailPriceBelowFloor
                           ? 'border-rose-500 focus-visible:ring-rose-500'
                           : ''
                       }`}
                     />
+                    {retailTotalPriceStr && (
+                      <button
+                        type="button"
+                        aria-label="Xoá giá cước chuyến đi"
+                        onClick={() => {
+                          retailPriceTouchedRef.current = true;
+                          setRetailTotalPriceStr('');
+                        }}
+                        className="absolute right-8 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-semibold">
                       ₫
                     </span>
