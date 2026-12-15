@@ -37,10 +37,10 @@ export function FinanceStatCards({
       label: 'Doanh thu VIGO',
       value: b.vigoRevenue,
       icon: <DollarSign className="h-5 w-5" />,
-      // vigoRevenue có thể ÂM: với tài hưởng mức riêng thấp, VIGO vẫn phải trả
-      // đủ phần HTX của họ → VIGO bù lỗ phần đó.
+      // vigoRevenue có thể ÂM: VIGO gánh 100% khuyến mãi/voucher của khách hoặc
+      // bù đủ phần HTX cho tài hưởng mức phí riêng thấp.
       hint: b.vigoRevenue < 0
-        ? 'Hoa hồng VIGO giữ (KHÔNG gồm VAT VIGO phải nộp). ÂM: gồm phần VIGO bù cho HTX của tài hưởng mức riêng thấp.'
+        ? 'Hoa hồng VIGO giữ (KHÔNG gồm VAT VIGO phải nộp). ÂM: gồm phần VIGO tài trợ khuyến mãi/voucher hoặc bù cho HTX của tài hưởng mức riêng thấp.'
         : 'Hoa hồng VIGO giữ (KHÔNG gồm VAT VIGO phải nộp)',
       green: true,
     },

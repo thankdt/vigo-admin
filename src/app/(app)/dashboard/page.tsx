@@ -208,11 +208,11 @@ export default function DashboardPage() {
               icon={<DollarSign className="h-5 w-5" />}
               label="Doanh thu VIGO"
               value={fmtVnd(fin.breakdown.vigoRevenue)}
-              // vigoRevenue có thể ÂM: tài hưởng mức riêng thấp thì VIGO vẫn
-              // phải bù đủ phần HTX của họ.
+              // vigoRevenue có thể ÂM: VIGO tài trợ khuyến mãi/voucher hoặc bù đủ
+              // phần HTX cho tài hưởng mức phí riêng thấp.
               accent={fin.breakdown.vigoRevenue < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}
               hint={fin.breakdown.vigoRevenue < 0
-                ? 'Hoa hồng VIGO giữ. ÂM: gồm phần VIGO bù cho HTX của tài hưởng mức riêng thấp.'
+                ? 'Hoa hồng VIGO giữ. ÂM: gồm phần VIGO tài trợ khuyến mãi/voucher hoặc bù cho HTX của tài hưởng mức riêng thấp.'
                 : 'Hoa hồng VIGO giữ'}
               {...pick('vigoRevenue')}
             />

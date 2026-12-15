@@ -60,14 +60,20 @@ export function expandHtxRow(f: HtxFinancials): ExpandedHtx {
   const driverDeductTotal = platformFee + driverPit; // 18
 
   // Tách giá cước trước VAT của khách (priceBeforeVat) thành:
-  //  - phần cước vận tải HTX = priceBeforeVat − phí nền tảng (gộp)  (col 8)
-  //  - phần phí nền tảng VIGO = phí nền tảng GỘP, gồm khuyến mại tài trợ (col 10)
-  // mỗi phần kèm VAT 8% (col 9, col 11). Hai con VAT này cũng là "VAT thu hộ
-  // HTX" (col 21 = col 9) và "VAT phí nền tảng VIGO" (col 25 = col 11).
-  const appFeeBeforeVat = f.platformFeeGross; // 10
-  const htxFareBeforeVat = priceBeforeVat - f.platformFeeGross; // 8
-  const htxFareVat = Math.round(htxFareBeforeVat * HTX_VAT_RATE); // 9 = 21
-  const appFeeVat = Math.round(appFeeBeforeVat * HTX_VAT_RATE); // 11 = 25
+  //  - phần phí nền tảng VIGO (appFeeBeforeVat) và phần cước vận tải HTX (htxFareBeforeVat)
+  // Dùng trực tiếp VAT thực kê từ backend (`htxVatRemit` / `vigoVatRemit`) — khớp 100% với
+  // công thức chia VAT theo tỷ lệ phí sàn `r` (`vigoVatRemit = round(totalVat × r)`), không
+  // bao giờ lệch hay âm (kể cả chuyến voucher 100% có priceBeforeVat = 0, totalVat = 0 hoặc
+  // chuyến COMMISSION_OFFSET có platformFeeGross tính trên giá gốc > priceBeforeVat).
+  const htxFareVat = f.htxVatRemit; // 9 = 21
+  const appFeeVat = f.vigoVatRemit; // 11 = 25
+  const nonNegativeBase = Math.max(0, priceBeforeVat);
+  const rawAppFeeBeforeVat =
+    f.totalVat > 0
+      ? Math.round(priceBeforeVat * (f.vigoVatRemit / f.totalVat))
+      : Math.min(nonNegativeBase, Math.max(0, f.platformFeeGross));
+  const appFeeBeforeVat = Math.min(nonNegativeBase, Math.max(0, rawAppFeeBeforeVat)); // 10
+  const htxFareBeforeVat = priceBeforeVat - appFeeBeforeVat; // 8
 
   return {
     htxFareBeforeVat,
