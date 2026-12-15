@@ -204,9 +204,21 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
                 <span>+{fmtVnd(legacyBonus)}</span>
               </div>
             )}
+            {tipAmount > 0 && (
+              <div className="flex justify-between text-amber-700">
+                <span>+ Tiền típ thêm (0% phí)</span>
+                <span>+{fmtVnd(tipAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between border-t pt-1 font-semibold">
-              <span>= Tổng tài xế thực nhận</span>
-              <span className="text-blue-700">{fmtVnd(totalReceived)}</span>
+              <span>
+                {tipAmount > 0
+                  ? '= Tổng tài xế thực nhận (gồm típ)'
+                  : '= Tổng tài xế thực nhận'}
+              </span>
+              <span className="text-blue-700">
+                {fmtVnd(totalReceived + tipAmount)}
+              </span>
             </div>
           </div>
 
@@ -255,7 +267,11 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
           </div>
 
           <div className={`flex justify-between border-t pt-2 text-xs ${reconciles ? 'text-muted-foreground' : 'text-amber-600 font-medium'}`}>
-            <span>Tổng kiểm tra (TX + HTX + Vigo)</span>
+            <span>
+              {tipAmount > 0
+                ? 'Tổng kiểm tra cước (TX chưa típ + HTX + Vigo)'
+                : 'Tổng kiểm tra (TX + HTX + Vigo)'}
+            </span>
             <span>
               {fmtVnd(sumCheck)} {reconciles ? '✓' : '⚠'}
             </span>
@@ -292,9 +308,21 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
                 <span>-{fmtVnd(pit)}</span>
               </div>
             )}
+            {tipAmount > 0 && (
+              <div className="flex justify-between text-amber-700">
+                <span>+ Tiền típ thêm (0% phí)</span>
+                <span>+{fmtVnd(tipAmount)}</span>
+              </div>
+            )}
             <div className="flex justify-between border-t pt-1 font-semibold">
-              <span>= Tài xế thực nhận</span>
-              <span className="text-blue-700">{fmtVnd(legacyTotalReceived)}</span>
+              <span>
+                {tipAmount > 0
+                  ? '= Tài xế thực nhận (gồm típ)'
+                  : '= Tài xế thực nhận'}
+              </span>
+              <span className="text-blue-700">
+                {fmtVnd(legacyTotalReceived + tipAmount)}
+              </span>
             </div>
           </div>
           <div className="text-xs text-muted-foreground italic">

@@ -246,4 +246,53 @@ describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hi�
     expect(screen.getByText(/-9\.500/)).toBeInTheDocument();
     expect(screen.getByText('+ Cộng vào ví thưởng KM')).toBeInTheDocument();
   });
+
+  it('khi có tiền típ thêm: cộng vào Tổng tài xế thực nhận (gồm típ) đồng bộ app tài xế, vẫn đối soát cước không gồm típ', () => {
+    render(
+      <PriceBreakdownCard
+        booking={{
+          ...baseBooking,
+          price: 200000,
+          finalPrice: 205200,
+          tipAmount: 50000,
+          priceBreakdown: {
+            ...breakdown,
+            transportPrice: 200000,
+            promotionDiscount: 10000,
+            vatAmount: 15200,
+          },
+          driverEarnings: {
+            grossPrice: 200000,
+            commissionRate: 0.05,
+            commissionAmount: 9500,
+            grossEarnings: 190000,
+            personalIncomeTaxRate: 0.015,
+            personalIncomeTaxAmount: 2850,
+            netEarnings: 187650,
+            priceAfterDiscount: 190000,
+            vatAmount: 15200,
+            finalPrice: 205200,
+            tripCashKept: 177650,
+            driverDiscountBonus: 10000,
+            driverTotalReceived: 187650,
+            htxCommission: 9500,
+            htxVatRemit: 14440,
+            htxTotalReceived: 26790,
+            vigoCommission: -10000,
+            vigoVatRemit: 760,
+            vigoTotalReceived: -9240,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/-9\.500/)).toBeInTheDocument();
+    expect(screen.getByText('+ Tiền típ thêm (0% phí)')).toBeInTheDocument();
+    expect(screen.getByText('= Tổng tài xế thực nhận (gồm típ)')).toBeInTheDocument();
+    expect(screen.getByText(/237\.650/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Tổng kiểm tra cước (TX chưa típ + HTX + Vigo)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/205\.200.*✓/)).toBeInTheDocument();
+  });
 });
