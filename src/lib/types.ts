@@ -297,11 +297,15 @@ export type DriverEarnings = {
   // "Phân bổ doanh thu" breakdown. Optional with sensible defaults
   // because legacy bookings that completed before
   // 1782000000000-AddBookingEarningsBreakdown don't have these.
+  voucherSettlementMode?: 'COMMISSION_OFFSET' | 'LEGACY_BONUS';
   grossPriceBase?: number;
   discountAmount?: number;
   priceAfterDiscount?: number;
   vatAmount?: number;
   finalPrice?: number;
+  grossCommissionAmount?: number;
+  voucherCommissionOffset?: number;
+  driverDepositReimbursement?: number;
   htxCommission?: number;
   vigoCommission?: number;
   platformIncomeAfterKm?: number;

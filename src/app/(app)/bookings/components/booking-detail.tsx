@@ -120,17 +120,27 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
     const vigoVatRemit = Number(earnings.vigoVatRemit ?? 0);
     const htxTotalReceived = Number(earnings.htxTotalReceived ?? 0);
     const vigoTotalReceived = Number(earnings.vigoTotalReceived ?? 0);
-    const platformFee = htxCommission + vigoCommission;
-    const cashKept = Number(
-      earnings.tripCashKept ?? earnPriceAfterDiscount - platformFee - pit,
+    const isCommissionOffset = earnings.voucherSettlementMode === 'COMMISSION_OFFSET';
+    // Phí nền tảng THỰC TRỪ ví tài xế: ưu tiên `commissionAmount` thay vì
+    // `htxCommission + vigoCommission` (trước đây khi có KM, tổng htx+vigo đã bị
+    // trừ KM xuống 0 hoặc âm trong khi ví tài vẫn bị trừ commissionAmount, làm phép
+    // tính hiển thị "Chi phí − Phí nền tảng − TNCN = Tiền mặt" bị lệch mắt).
+    const driverCommissionFee = Number(
+      earnings.commissionAmount ?? htxCommission + vigoCommission,
     );
-    const bonus = Number(earnings.driverDiscountBonus ?? 0);
+    const voucherOffset = Number(earnings.voucherCommissionOffset ?? 0);
+    const depositReimbursement = Number(earnings.driverDepositReimbursement ?? 0);
+    const legacyBonus = isCommissionOffset ? 0 : Number(earnings.driverDiscountBonus ?? 0);
+    const cashKept = Number(
+      earnings.tripCashKept ?? earnPriceAfterDiscount - driverCommissionFee - pit,
+    );
     const totalReceived = Number(
-      earnings.driverTotalReceived ?? cashKept + bonus,
+      earnings.driverTotalReceived ??
+        cashKept + (isCommissionOffset ? depositReimbursement : legacyBonus),
     );
     // Kiểm SỰ TỒN TẠI của trường, không kiểm dấu: tài 0% không thuộc HTX có
     // htxCommission = vigoCommission = 0, và giờ vigoCommission còn có thể ÂM
-    // (Vigo bù cho HTX của tài hưởng mức riêng thấp) — kiểm `> 0` sẽ rơi nhầm
+    // (Vigo bù cho HTX hoặc gánh voucher) — kiểm `> 0` sẽ rơi nhầm
     // vào nhánh legacy (dành cho chuyến trước migration
     // 1782000000000-AddBookingEarningsBreakdown) và mất ô "Tổng kiểm tra".
     const hasNewSplit =
@@ -156,12 +166,21 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
               <span>Chi phí</span>
               <span>{fmtVnd(earnPriceAfterDiscount)}</span>
             </div>
-            <div className="flex justify-between text-red-600">
-              <span>− Phí nền tảng</span>
-              {/* platformFee = htxCommission + vigoCommission có thể ÂM (Vigo bù
-                  cho HTX của tài hưởng mức riêng thấp). fmtVnd đã tự in dấu "-"
-                  cho số âm — thêm "-" cứng ở đây sẽ ra "--40.000". */}
-              <span>{platformFee < 0 ? fmtVnd(platformFee) : `-${fmtVnd(platformFee)}`}</span>
+            <div className="flex justify-between gap-2 text-red-600">
+              <span>
+                − Phí nền tảng
+                {isCommissionOffset && voucherOffset > 0 && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {' '}
+                    (đã trừ {fmtVnd(voucherOffset)} KM)
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0">
+                {driverCommissionFee < 0
+                  ? fmtVnd(driverCommissionFee)
+                  : `-${fmtVnd(driverCommissionFee)}`}
+              </span>
             </div>
             {pit > 0 && (
               <div className="flex justify-between text-red-600">
@@ -173,10 +192,16 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
               <span>= Tiền mặt</span>
               <span>{fmtVnd(cashKept)}</span>
             </div>
-            {bonus > 0 && (
+            {depositReimbursement > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>+ Bù chênh KM vào ví ký quỹ</span>
+                <span>+{fmtVnd(depositReimbursement)}</span>
+              </div>
+            )}
+            {legacyBonus > 0 && (
               <div className="flex justify-between text-emerald-700">
                 <span>+ Cộng vào ví thưởng KM</span>
-                <span>+{fmtVnd(bonus)}</span>
+                <span>+{fmtVnd(legacyBonus)}</span>
               </div>
             )}
             <div className="flex justify-between border-t pt-1 font-semibold">

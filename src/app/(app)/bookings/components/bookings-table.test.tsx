@@ -155,3 +155,95 @@ describe('BookingDetail — badge "Đã tự chuyển sang Bao xe" (switchedToWh
     expect(screen.queryByText(/Đã tự chuyển sang Bao xe/)).not.toBeInTheDocument();
   });
 });
+
+describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hiển thị phí nền tảng tài xế', () => {
+  it('hiển thị bù chênh KM vào ví ký quỹ (không phải ví thưởng KM) và chú thích đã trừ KM ở phí nền tảng', () => {
+    render(
+      <PriceBreakdownCard
+        booking={{
+          ...baseBooking,
+          price: 200000,
+          finalPrice: 183600,
+          priceBreakdown: {
+            ...breakdown,
+            transportPrice: 200000,
+            promotionDiscount: 30000,
+            vatAmount: 13600,
+          },
+          driverEarnings: {
+            voucherSettlementMode: 'COMMISSION_OFFSET',
+            grossPrice: 200000,
+            commissionRate: 0.05,
+            commissionAmount: 0,
+            grossCommissionAmount: 10000,
+            voucherCommissionOffset: 10000,
+            driverDepositReimbursement: 20000,
+            driverDiscountBonus: 20000,
+            grossEarnings: 190000,
+            personalIncomeTaxRate: 0.015,
+            personalIncomeTaxAmount: 2850,
+            netEarnings: 187150,
+            priceAfterDiscount: 170000,
+            vatAmount: 13600,
+            finalPrice: 183600,
+            tripCashKept: 167150,
+            driverTotalReceived: 187150,
+            htxCommission: 10000,
+            htxVatRemit: 12920,
+            htxTotalReceived: 25770,
+            vigoCommission: -30000,
+            vigoVatRemit: 680,
+            vigoTotalReceived: -29320,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/đã trừ 10\.000.*KM/)).toBeInTheDocument();
+    expect(screen.getByText('+ Bù chênh KM vào ví ký quỹ')).toBeInTheDocument();
+    expect(screen.queryByText('+ Cộng vào ví thưởng KM')).not.toBeInTheDocument();
+    expect(screen.getByText(/183\.600.*✓/)).toBeInTheDocument();
+  });
+
+  it('chuyến cũ LEGACY_BONUS: mục Tài xế hiển thị đúng commissionAmount (-9.500 ₫) thay vì tổng htx+vigo (0 ₫)', () => {
+    render(
+      <PriceBreakdownCard
+        booking={{
+          ...baseBooking,
+          price: 200000,
+          finalPrice: 205200,
+          priceBreakdown: {
+            ...breakdown,
+            transportPrice: 200000,
+            promotionDiscount: 10000,
+            vatAmount: 15200,
+          },
+          driverEarnings: {
+            grossPrice: 200000,
+            commissionRate: 0.05,
+            commissionAmount: 9500,
+            grossEarnings: 190000,
+            personalIncomeTaxRate: 0.015,
+            personalIncomeTaxAmount: 2850,
+            netEarnings: 187650,
+            priceAfterDiscount: 190000,
+            vatAmount: 15200,
+            finalPrice: 205200,
+            tripCashKept: 177650,
+            driverDiscountBonus: 10000,
+            driverTotalReceived: 187650,
+            htxCommission: 0,
+            htxVatRemit: 14440,
+            htxTotalReceived: 17290,
+            vigoCommission: 0,
+            vigoVatRemit: 760,
+            vigoTotalReceived: 760,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/-9\.500/)).toBeInTheDocument();
+    expect(screen.getByText('+ Cộng vào ví thưởng KM')).toBeInTheDocument();
+  });
+});
