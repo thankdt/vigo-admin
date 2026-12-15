@@ -177,7 +177,7 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
                 )}
               </span>
               <span className="shrink-0">
-                {driverCommissionFee < 0
+                {driverCommissionFee <= 0
                   ? fmtVnd(driverCommissionFee)
                   : `-${fmtVnd(driverCommissionFee)}`}
               </span>

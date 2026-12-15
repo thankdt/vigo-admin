@@ -200,6 +200,8 @@ describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hi�
     );
 
     expect(screen.getByText(/đã trừ 10\.000.*KM/)).toBeInTheDocument();
+    expect(screen.queryByText(/-0\s*₫/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^0\s*₫$/)).toBeInTheDocument();
     expect(screen.getByText('+ Bù chênh KM vào ví ký quỹ')).toBeInTheDocument();
     expect(screen.queryByText('+ Cộng vào ví thưởng KM')).not.toBeInTheDocument();
     expect(screen.getByText(/183\.600.*✓/)).toBeInTheDocument();

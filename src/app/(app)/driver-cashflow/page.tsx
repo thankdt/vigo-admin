@@ -24,7 +24,7 @@ const CATEGORIES: Array<{ key: string; label: string }> = [
   { key: '', label: 'Tất cả' },
   { key: 'payos', label: 'Nạp PayOS' },
   { key: 'admin_credit', label: 'Admin cộng tay' },
-  { key: 'km', label: 'Thưởng KM' },
+  { key: 'km', label: 'Thưởng / Bù KM' },
   { key: 'earnings', label: 'Earnings chuyến' },
   { key: 'refund', label: 'Hoàn tiền' },
   { key: 'admin_debit', label: 'Admin trừ tay' },
@@ -124,7 +124,7 @@ export default function DriverCashflowPage() {
             <Wallet className="h-6 w-6" /> Dòng tiền tài xế
           </h1>
           <p className="text-sm text-muted-foreground">
-            Mọi khoản tiền vào/ra ví tài xế: nạp PayOS, thưởng KM, earnings, admin cộng/trừ, hoàn, hoa hồng, VAT/PIT.
+            Mọi khoản tiền vào/ra ví tài xế: nạp PayOS, thưởng/bù KM (gồm bù KM vào ví ký quỹ), earnings, admin cộng/trừ, hoàn, hoa hồng, VAT/PIT.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
