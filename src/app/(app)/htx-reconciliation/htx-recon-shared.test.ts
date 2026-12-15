@@ -222,6 +222,103 @@ describe('expandHtxRow — P0 #2: COMMISSION_OFFSET & LEGACY_BONUS dùng VAT th�
     expect(r.vigoTotal).toBe(28_220);
     expect(r.driverNet + r.htxTotal + r.vigoTotal).toBe(183_600);
   });
+
+  it('gộp nhiều chuyến hỗn hợp trong cùng 1 HTX (5% KM 30k + voucher 100% + LEGACY_BONUS km=0 + tài 0% + tài 20%): 4 cột VAT không âm, tổng dòng TỔNG khớp 100% tổng các dòng lẻ cho cả 19 cột Excel', () => {
+    const trips: HtxFinancials[] = [
+      // 1) COMMISSION_OFFSET 5% KM 30k
+      {
+        grossRevenue: 183_600,
+        totalVat: 13_600,
+        htxCommission: 10_000,
+        htxVatRemit: 12_920,
+        htxTotalReceived: 25_770,
+        vigoCommission: -30_000,
+        vigoVatRemit: 680,
+        platformFeeGross: 10_000,
+        km: 30_000,
+      },
+      // 2) COMMISSION_OFFSET voucher 100% (KM 200k)
+      {
+        grossRevenue: 0,
+        totalVat: 0,
+        htxCommission: 10_000,
+        htxVatRemit: 0,
+        htxTotalReceived: 12_850,
+        vigoCommission: -200_000,
+        vigoVatRemit: 0,
+        platformFeeGross: 10_000,
+        km: 200_000,
+      },
+      // 3) LEGACY_BONUS driverDiscountBonus = 0
+      {
+        grossRevenue: 183_600,
+        totalVat: 13_600,
+        htxCommission: 8_500,
+        htxVatRemit: 10_880,
+        htxTotalReceived: 21_420,
+        vigoCommission: 25_500,
+        vigoVatRemit: 2_720,
+        platformFeeGross: 34_000,
+        km: 0,
+      },
+      // 4) Tài ưu đãi 0% (không KM)
+      {
+        grossRevenue: 1_080_000,
+        totalVat: 80_000,
+        htxCommission: 50_000,
+        htxVatRemit: 80_000,
+        htxTotalReceived: 145_000,
+        vigoCommission: -50_000,
+        vigoVatRemit: 0,
+        platformFeeGross: 0,
+        km: 0,
+      },
+    ];
+
+    const totals: HtxFinancials = trips.reduce(
+      (acc, t) => ({
+        grossRevenue: acc.grossRevenue + t.grossRevenue,
+        totalVat: acc.totalVat + t.totalVat,
+        htxCommission: acc.htxCommission + t.htxCommission,
+        htxVatRemit: acc.htxVatRemit + t.htxVatRemit,
+        htxTotalReceived: acc.htxTotalReceived + t.htxTotalReceived,
+        vigoCommission: acc.vigoCommission + t.vigoCommission,
+        vigoVatRemit: acc.vigoVatRemit + t.vigoVatRemit,
+        platformFeeGross: acc.platformFeeGross + t.platformFeeGross,
+        km: acc.km + t.km,
+      }),
+      {
+        grossRevenue: 0,
+        totalVat: 0,
+        htxCommission: 0,
+        htxVatRemit: 0,
+        htxTotalReceived: 0,
+        vigoCommission: 0,
+        vigoVatRemit: 0,
+        platformFeeGross: 0,
+        km: 0,
+      },
+    );
+
+    const expandedTrips = trips.map(expandHtxRow);
+    const expandedTotals = expandHtxRow(totals);
+
+    // Không cột nào trong 4 cột tách VAT bị âm (cả từng chuyến lẫn dòng TỔNG)
+    for (const row of [...expandedTrips, expandedTotals]) {
+      expect(row.htxFareBeforeVat).toBeGreaterThanOrEqual(0);
+      expect(row.htxFareVat).toBeGreaterThanOrEqual(0);
+      expect(row.appFeeBeforeVat).toBeGreaterThanOrEqual(0);
+      expect(row.appFeeVat).toBeGreaterThanOrEqual(0);
+      expect(row.htxFareBeforeVat + row.htxFareVat + row.appFeeBeforeVat + row.appFeeVat).toBe(row.customerTotal);
+      expect(row.driverNet + row.htxTotal + row.vigoTotal).toBe(row.customerTotal);
+    }
+
+    // Toàn bộ 19 cột Excel của dòng TỔNG khớp chính xác tổng từng cột các chuyến lẻ
+    for (const col of HTX_LEAF_COLS) {
+      const sumOfTrips = expandedTrips.reduce((s, r) => s + r[col.key], 0);
+      expect(expandedTotals[col.key]).toBe(sumOfTrips);
+    }
+  });
 });
 
 describe('HTX_LEAF_COLS', () => {

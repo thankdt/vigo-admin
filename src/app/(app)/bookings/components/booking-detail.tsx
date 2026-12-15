@@ -300,7 +300,9 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
             </div>
             <div className="flex justify-between text-red-600">
               <span>− Hoa hồng nền tảng</span>
-              <span>-{fmtVnd(commission)}</span>
+              <span>
+                {commission <= 0 ? fmtVnd(commission) : `-${fmtVnd(commission)}`}
+              </span>
             </div>
             {pit > 0 && (
               <div className="flex justify-between text-red-600">

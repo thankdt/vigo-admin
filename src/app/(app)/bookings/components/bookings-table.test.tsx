@@ -297,4 +297,28 @@ describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hi�
     ).toBeInTheDocument();
     expect(screen.getByText(/205\.200.*✓/)).toBeInTheDocument();
   });
+
+  it('nhánh legacy fallback (chưa tách HTX/Vigo) khi commissionAmount = 0 hiển thị 0 ₫ (không in -0 ₫)', () => {
+    render(
+      <PriceBreakdownCard
+        booking={{
+          ...baseBooking,
+          price: 200000,
+          finalPrice: 216000,
+          driverEarnings: {
+            grossPrice: 200000,
+            commissionRate: 0,
+            commissionAmount: 0,
+            grossEarnings: 200000,
+            personalIncomeTaxRate: 0.015,
+            personalIncomeTaxAmount: 3000,
+            netEarnings: 197000,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.queryByText(/-0\s*₫/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^0\s*₫$/)).toBeInTheDocument();
+  });
 });
