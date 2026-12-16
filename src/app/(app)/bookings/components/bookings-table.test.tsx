@@ -321,4 +321,50 @@ describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hi�
     expect(screen.queryByText(/-0\s*₫/)).not.toBeInTheDocument();
     expect(screen.getByText(/^0\s*₫$/)).toBeInTheDocument();
   });
+
+  it('hiển thị tên HTX liên kết và badge "HTX liên kết" trong mục phân bổ HTX khi tài xế thuộc HTX liên kết', () => {
+    render(
+      <PriceBreakdownCard
+        booking={{
+          ...baseBooking,
+          price: 200000,
+          finalPrice: 216000,
+          priceBreakdown: {
+            ...breakdown,
+            transportPrice: 200000,
+            vatAmount: 16000,
+          },
+          driverEarnings: {
+            voucherSettlementMode: 'COMMISSION_OFFSET',
+            grossPrice: 200000,
+            commissionRate: 0.05,
+            commissionAmount: 10000,
+            grossCommissionAmount: 10000,
+            grossEarnings: 190000,
+            personalIncomeTaxRate: 0.015,
+            personalIncomeTaxAmount: 2850,
+            netEarnings: 187150,
+            priceAfterDiscount: 200000,
+            vatAmount: 16000,
+            finalPrice: 216000,
+            tripCashKept: 187150,
+            driverTotalReceived: 187150,
+            htxCommission: 10000,
+            htxCommissionRate: 0.05,
+            htxTransportCompanyId: 'tc-anh-minh',
+            htxTransportCompanyName: 'HTX Vận Tải Anh Minh',
+            htxAttributionSource: 'LINKED',
+            htxVatRemit: 15200,
+            htxTotalReceived: 28050,
+            vigoCommission: 0,
+            vigoVatRemit: 800,
+            vigoTotalReceived: 800,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/HTX Vận Tải Anh Minh/)).toBeInTheDocument();
+    expect(screen.getByText('HTX liên kết')).toBeInTheDocument();
+  });
 });

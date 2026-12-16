@@ -318,6 +318,9 @@ export type DriverEarnings = {
   htxTotalReceived?: number;
   vigoTotalReceived?: number;
   htxCommissionRate?: number;
+  htxTransportCompanyId?: string | null;
+  htxTransportCompanyName?: string | null;
+  htxAttributionSource?: 'LINKED' | 'DIRECT' | 'NONE';
   htxShareRate?: number;
   vigoShareRate?: number;
   // % hoa hồng CHUẨN áp dụng chuyến này (trước khi trừ mức riêng của tài, nếu
@@ -458,6 +461,25 @@ export type Booking = {
     // Ghi chú CSKH của tài xế (= `Driver.csNote`, nhập ở trang Tài xế). Backend chỉ gắn ở
     // danh sách chuyến admin; additive nên undefined nếu backend chưa deploy.
     csNote?: string | null;
+    transportCompanyId?: string | null;
+    transportCompany?: { id?: string; name?: string } | null;
+    linkedTransportCompanyId?: string | null;
+    linkedTransportCompany?: { id?: string; name?: string } | null;
+  } | null;
+  transportCompany?: {
+    id: string | null;
+    name: string | null;
+    ownerName?: string | null;
+    ownerPhone?: string | null;
+    isCustom?: boolean;
+    isLinked?: boolean;
+  } | null;
+  originalTransportCompany?: {
+    id: string | null;
+    name: string | null;
+    ownerName?: string | null;
+    ownerPhone?: string | null;
+    isCustom?: boolean;
   } | null;
   priceBreakdown?: PriceBreakdown | null;
   driverEarnings?: DriverEarnings;

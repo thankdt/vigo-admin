@@ -188,7 +188,7 @@ export function TransportCompaniesTable() {
       let page = 1;
       let totalPages = 1;
       do {
-        const res = await getDrivers({ transportCompanyId: company.id, limit: 100, page });
+        const res = await getDrivers({ anyTransportCompanyId: company.id, limit: 100, page });
         all.push(...res.data);
         totalPages = Math.max(1, (res as any).meta?.totalPages ?? 1);
         page += 1;
@@ -211,7 +211,7 @@ export function TransportCompaniesTable() {
   const fetchCompanyDriversPage = React.useCallback(async (companyId: string, page: number) => {
     setCompanyDriversLoading(true);
     try {
-      const response = await getDrivers({ transportCompanyId: companyId, limit: DRIVERS_PAGE_SIZE, page });
+      const response = await getDrivers({ anyTransportCompanyId: companyId, limit: DRIVERS_PAGE_SIZE, page });
       setCompanyDrivers(response.data);
       const meta = (response as any).meta;
       setDriversTotal(meta?.total ?? 0);
@@ -1044,7 +1044,23 @@ export function TransportCompaniesTable() {
                         className="cursor-pointer hover:bg-muted/50"
                         onClick={() => setViewDriver(d)}
                       >
-                        <TableCell data-card="header" className="font-medium">{name}</TableCell>
+                        <TableCell data-card="header" className="font-medium">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{name}</span>
+                            {viewDriversCompany && d.linkedTransportCompanyId === viewDriversCompany.id && (
+                              <Badge variant="outline" className="h-4 px-1.5 text-[10px] border-purple-300 bg-purple-50 text-purple-700">
+                                Liên kết
+                              </Badge>
+                            )}
+                            {viewDriversCompany &&
+                              d.linkedTransportCompanyId &&
+                              d.linkedTransportCompanyId !== viewDriversCompany.id && (
+                                <Badge variant="outline" className="h-4 px-1.5 text-[10px] border-amber-300 bg-amber-50 text-amber-800">
+                                  Hoa hồng về {d.linkedTransportCompany?.name || 'HTX liên kết'}
+                                </Badge>
+                              )}
+                          </div>
+                        </TableCell>
                         <TableCell data-label="SĐT">{phone}</TableCell>
                         <TableCell data-label="Biển số" className="font-mono text-sm">{plate}</TableCell>
                         <TableCell data-label="Trạng thái duyệt">{approvalBadge}</TableCell>
