@@ -63,6 +63,7 @@ export function MacroSearchBar({ value, onChange, index, wardsStatus, wardsError
   const [destPending, setDestPending] = React.useState(false);
   const coverId = React.useId();
   const overlapId = React.useId();
+  const editedOnlyId = React.useId();
   const set = <K extends keyof MacroSearchFilters>(key: K, v: MacroSearchFilters[K]) => {
     const next: MacroSearchFilters = { ...value, [key]: v };
     if ((key === 'origin' || key === 'dest') && next.includeBoundaryOverlap && legacyDistrictOverlapSummary(next).count === 0) {
@@ -202,6 +203,20 @@ export function MacroSearchBar({ value, onChange, index, wardsStatus, wardsError
           {hasCoverablePlace
             ? 'Bật: gồm cả quy tắc cấp tỉnh / mọi nơi áp cho điểm đã chọn. Tắt: chỉ quy tắc gắn đúng điểm đã chọn (chọn cả tỉnh thì vẫn thấy mọi quy tắc cấp xã của tỉnh đó).'
             : 'Chọn một điểm cụ thể, quận/huyện cũ hoặc tỉnh cũ ở ô Điểm đón / Điểm đến (không phải «Tìm theo chữ») để dùng tuỳ chọn này.'}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="macro-search-edited-only">
+        <Checkbox
+          id={editedOnlyId}
+          checked={value.editedOnly}
+          onCheckedChange={(c) => set('editedOnly', c === true)}
+        />
+        <Label htmlFor={editedOnlyId} className="cursor-pointer text-xs font-normal text-slate-700">
+          Chỉ quy tắc đã từng chỉnh sửa
+        </Label>
+        <span className="text-[11px] text-slate-500">
+          Lọc nhanh các quy tắc đã từng được sửa giá, bật/tắt hoặc thông số để tiện theo dõi và điều chỉnh.
         </span>
       </div>
 

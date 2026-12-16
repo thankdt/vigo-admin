@@ -67,6 +67,8 @@ export type MacroSearchFilters = {
   cover: boolean;
   /** Khi lọc theo quận/huyện cũ có phường/xã giáp ranh: bật để gồm thêm các xã giáp ranh ngoài xã lõi (Cách A). */
   includeBoundaryOverlap: boolean;
+  /** Chỉ hiện các quy tắc đã từng được chỉnh sửa (UPDATE / BULK_DISABLE). */
+  editedOnly: boolean;
 };
 
 export const EMPTY_FILTERS: MacroSearchFilters = Object.freeze({
@@ -78,6 +80,7 @@ export const EMPTY_FILTERS: MacroSearchFilters = Object.freeze({
   q: '',
   cover: false,
   includeBoundaryOverlap: false,
+  editedOnly: false,
 });
 
 const isExactPlace = (p: MacroPlaceFilter | null): p is { kind: 'place'; endpoint: MacroEndpoint } => p?.kind === 'place';
@@ -118,7 +121,13 @@ function isActiveSide(p: MacroPlaceFilter | null): boolean {
  */
 export function hasActiveFilters(f: MacroSearchFilters): boolean {
   return Boolean(
-    isActiveSide(f.origin) || isActiveSide(f.dest) || f.serviceType || f.vehicleType || f.isActive || f.q.trim(),
+    isActiveSide(f.origin) ||
+      isActiveSide(f.dest) ||
+      f.serviceType ||
+      f.vehicleType ||
+      f.isActive ||
+      f.q.trim() ||
+      f.editedOnly,
   );
 }
 
@@ -163,7 +172,9 @@ function putSide(
 export function noteOnlyQuery(f: MacroSearchFilters): string | null {
   const q = f.q.trim();
   if (!q) return null;
-  if (isActiveSide(f.origin) || isActiveSide(f.dest) || f.serviceType || f.vehicleType || f.isActive) return null;
+  if (isActiveSide(f.origin) || isActiveSide(f.dest) || f.serviceType || f.vehicleType || f.isActive || f.editedOnly) {
+    return null;
+  }
   return q;
 }
 
@@ -195,6 +206,7 @@ export function toSearchParams(f: MacroSearchFilters, paging: { page: number; li
   if (q) out.q = q;
   if (f.cover && (supportsCover(f.origin) || supportsCover(f.dest))) out.cover = true;
   if (f.includeBoundaryOverlap && legacyDistrictOverlapSummary(f).count > 0) out.includeBoundaryOverlap = true;
+  if (f.editedOnly) out.editedOnly = true;
   return out;
 }
 

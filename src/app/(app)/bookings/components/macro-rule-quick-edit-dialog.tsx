@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, Zap, ExternalLink, ArrowLeftRight, MapPin } from 'lucide-react';
+import { Loader2, Zap, ExternalLink, ArrowLeftRight, MapPin, History, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   getPricingMacroRule,
   getPricingMacroProvinces,
@@ -29,6 +29,7 @@ import {
   priorityError,
   summarizeWarnings,
 } from '@/lib/macro-bulk';
+import { MacroRuleHistoryTimeline } from '@/app/(app)/master-data/components/macro-rule-history-dialog';
 import type { PricingMacroRule, ProvinceOption, WardOption, MacroAdjustmentType } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 
@@ -145,6 +146,7 @@ export function MacroRuleQuickEditDialog({
   const [rule, setRule] = React.useState<PricingMacroRule | null>(null);
   const [notFound, setNotFound] = React.useState(false);
   const [provinces, setProvinces] = React.useState<ProvinceOption[]>([]);
+  const [historyOpen, setHistoryOpen] = React.useState(false);
 
   const [formData, setFormData] = React.useState<{
     isActive: boolean;
@@ -170,11 +172,13 @@ export function MacroRuleQuickEditDialog({
     if (ruleId == null) {
       setRule(null);
       setNotFound(false);
+      setHistoryOpen(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setNotFound(false);
+    setHistoryOpen(false);
 
     Promise.all([
       getPricingMacroRule(Number(ruleId)),
@@ -282,7 +286,7 @@ export function MacroRuleQuickEditDialog({
 
   return (
     <Dialog open={ruleId != null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[560px]">
+      <DialogContent className="sm:max-w-[580px] max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-indigo-600" />
@@ -503,6 +507,40 @@ export function MacroRuleQuickEditDialog({
                   Áp dụng 2 chiều (Đi ↔ Đến)
                 </Label>
               </div>
+            </div>
+
+            {/* Lịch sử sửa đổi quy tắc */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((v) => !v)}
+                className="flex w-full items-center justify-between text-xs font-semibold text-slate-700 hover:text-indigo-700"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <History className="h-3.5 w-3.5 text-indigo-600" />
+                  Lịch sử sửa đổi quy tắc #{rule.id}
+                  {(rule.editCount ?? 0) > 0 && (
+                    <Badge variant="outline" className="h-4 px-1 text-[10px] bg-indigo-50 text-indigo-700 border-indigo-200">
+                      Đã sửa {rule.editCount} lần
+                    </Badge>
+                  )}
+                </span>
+                {historyOpen ? (
+                  <ChevronUp className="h-4 w-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-400" />
+                )}
+              </button>
+              {historyOpen && (
+                <div className="mt-2.5 max-h-60 overflow-y-auto pr-1">
+                  <MacroRuleHistoryTimeline
+                    ruleId={rule.id}
+                    provinces={provinces}
+                    rule={rule}
+                    compact
+                  />
+                </div>
+              )}
             </div>
 
             <DialogFooter className="pt-2">

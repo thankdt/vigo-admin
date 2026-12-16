@@ -37,6 +37,9 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  History,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   getPricingMacroRulesPage,
@@ -101,6 +104,9 @@ import {
 import { MacroBulkDialog } from './macro-bulk-dialog';
 import { MacroMatchPanel } from './macro-match-panel';
 import { MacroSearchBar } from './macro-search-bar';
+import { MacroRuleHistoryDialog, MacroRuleHistoryTimeline } from './macro-rule-history-dialog';
+import { formatVnDateTime } from '@/lib/format-vn';
+import { formatRuleLastChangePreview } from '@/lib/macro-rule-history';
 import type { ZonesStatus } from './ward-quick-add';
 import type {
   PricingMacroRule,
@@ -160,6 +166,7 @@ const MACRO_SORT_OPTIONS: readonly { value: MacroSortChoice; label: string }[] =
   { value: 'priority:DESC', label: 'Độ ưu tiên: Cao → Thấp' },
   { value: 'priority:ASC', label: 'Độ ưu tiên: Thấp → Cao' },
   { value: 'id:DESC', label: 'Mới tạo nhất' },
+  { value: 'updatedAt:DESC', label: 'Mới chỉnh sửa nhất' },
   { value: 'id:ASC', label: 'Cũ nhất' },
   { value: 'isActive:DESC', label: 'Trạng thái: Đang bật trước' },
   { value: 'isActive:ASC', label: 'Trạng thái: Đang tắt trước' },
@@ -250,6 +257,8 @@ export function PricingMacroManager() {
   // Dialog State
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingRule, setEditingRule] = React.useState<PricingMacroRule | null>(null);
+  const [editHistoryExpanded, setEditHistoryExpanded] = React.useState(false);
+  const [historyRule, setHistoryRule] = React.useState<PricingMacroRule | null>(null);
   const [saving, setSaving] = React.useState(false);
 
   // Form State
@@ -336,7 +345,8 @@ export function PricingMacroManager() {
       next.vehicleType === filters.vehicleType &&
       next.isActive === filters.isActive &&
       next.cover === filters.cover &&
-      next.includeBoundaryOverlap === filters.includeBoundaryOverlap;
+      next.includeBoundaryOverlap === filters.includeBoundaryOverlap &&
+      next.editedOnly === filters.editedOnly;
     if (typingOnly) return;
     setAppliedQ(next.q);
     setPage(1);
@@ -366,6 +376,7 @@ export function PricingMacroManager() {
         q: effectiveFilters.q.trim(),
         cover: effectiveFilters.cover,
         includeBoundaryOverlap: effectiveFilters.includeBoundaryOverlap,
+        editedOnly: effectiveFilters.editedOnly,
       }),
     [effectiveFilters],
   );
@@ -647,6 +658,7 @@ export function PricingMacroManager() {
 
   const openEditDialog = async (rule: PricingMacroRule) => {
     setEditingRule(rule);
+    setEditHistoryExpanded(false);
     setFormData({
       isActive: rule.isActive,
       priority: rule.priority,
@@ -1360,7 +1372,7 @@ export function PricingMacroManager() {
                     {renderSortIcon('isActive')}
                   </button>
                 </TableHead>
-                <TableHead className="sticky right-0 z-10 w-24 bg-slate-50 text-right shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.08)]">
+                <TableHead className="sticky right-0 z-10 w-28 bg-slate-50 text-right shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.08)]">
                   Thao tác
                 </TableHead>
               </TableRow>
@@ -1516,30 +1528,60 @@ export function PricingMacroManager() {
                         </div>
                       </TableCell>
                       <TableCell data-label="Mức điều chỉnh">
-                        <span
-                          className={cn(
-                            'font-bold',
-                            rule.adjustmentType === 'DELTA_AMOUNT' && Number(rule.adjustmentValue) > 0 && 'text-amber-600',
-                            rule.adjustmentType === 'DELTA_AMOUNT' && Number(rule.adjustmentValue) < 0 && 'text-emerald-600',
-                            rule.adjustmentType === 'PERCENTAGE' && 'text-indigo-600',
-                            rule.adjustmentType === 'FIXED_PRICE' && 'text-blue-700',
-                          )}
-                        >
-                          {formatAdjustment(
-                            rule.adjustmentType,
-                            Number(rule.adjustmentValue),
-                            isPerSeatRule(rule),
-                          )}
-                        </span>
-                        {isLegacyAdjustmentType(rule.adjustmentType) && (
-                          <Badge
-                            variant="outline"
-                            className="ml-1 text-[10px] h-4 px-1 bg-amber-50 text-amber-700 border-amber-200"
-                            title="Backend không còn áp loại sàn/trần vào giá"
+                        <div>
+                          <span
+                            className={cn(
+                              'font-bold',
+                              rule.adjustmentType === 'DELTA_AMOUNT' && Number(rule.adjustmentValue) > 0 && 'text-amber-600',
+                              rule.adjustmentType === 'DELTA_AMOUNT' && Number(rule.adjustmentValue) < 0 && 'text-emerald-600',
+                              rule.adjustmentType === 'PERCENTAGE' && 'text-indigo-600',
+                              rule.adjustmentType === 'FIXED_PRICE' && 'text-blue-700',
+                            )}
                           >
-                            ngừng áp dụng
-                          </Badge>
-                        )}
+                            {formatAdjustment(
+                              rule.adjustmentType,
+                              Number(rule.adjustmentValue),
+                              isPerSeatRule(rule),
+                            )}
+                          </span>
+                          {isLegacyAdjustmentType(rule.adjustmentType) && (
+                            <Badge
+                              variant="outline"
+                              className="ml-1 text-[10px] h-4 px-1 bg-amber-50 text-amber-700 border-amber-200"
+                              title="Backend không còn áp loại sàn/trần vào giá"
+                            >
+                              ngừng áp dụng
+                            </Badge>
+                          )}
+                        </div>
+                        {(rule.editCount ?? 0) > 0 && (() => {
+                          const preview = formatRuleLastChangePreview(rule, provinces);
+                          const tipParts = [
+                            `Đã chỉnh sửa ${rule.editCount} lần`,
+                            rule.lastEditedAt ? `Lần cuối: ${formatVnDateTime(rule.lastEditedAt)}` : '',
+                            rule.lastEditedByName ? `bởi ${rule.lastEditedByName}` : '',
+                            preview ? `(${preview})` : '',
+                          ].filter(Boolean);
+                          return (
+                            <div className="mt-1 space-y-0.5">
+                              <button
+                                type="button"
+                                data-testid={`rule-edited-badge-${rule.id}`}
+                                onClick={() => setHistoryRule(rule)}
+                                title={tipParts.join(' · ')}
+                                className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                              >
+                                <History className="h-2.5 w-2.5 shrink-0" aria-hidden />
+                                Đã sửa {rule.editCount} lần
+                              </button>
+                              {preview && (
+                                <div className="text-[10px] leading-tight text-slate-500">
+                                  {preview}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </TableCell>
                       <TableCell data-label="Trạng thái" className="text-center">
                         <Button
@@ -1567,6 +1609,21 @@ export function PricingMacroManager() {
                         )}
                       >
                         <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={cn(
+                              'h-8 w-8 sm:h-7 sm:w-7',
+                              (rule.editCount ?? 0) > 0
+                                ? 'text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50'
+                                : 'text-slate-400 hover:text-indigo-600',
+                            )}
+                            aria-label={`Lịch sử sửa đổi quy tắc #${rule.id} ${ruleTitle(rule)}`}
+                            title="Xem lịch sử sửa đổi"
+                            onClick={() => setHistoryRule(rule)}
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1921,6 +1978,41 @@ export function PricingMacroManager() {
               </Label>
             </div>
 
+            {editingRule && (
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditHistoryExpanded((v) => !v)}
+                  className="flex w-full items-center justify-between text-xs font-semibold text-slate-700 hover:text-indigo-700"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <History className="h-3.5 w-3.5 text-indigo-600" />
+                    Lịch sử sửa đổi quy tắc #{editingRule.id}
+                    {(editingRule.editCount ?? 0) > 0 && (
+                      <Badge variant="outline" className="h-4 px-1 text-[10px] bg-indigo-50 text-indigo-700 border-indigo-200">
+                        {editingRule.editCount} lần sửa
+                      </Badge>
+                    )}
+                  </span>
+                  {editHistoryExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-slate-400" />
+                  )}
+                </button>
+                {editHistoryExpanded && (
+                  <div className="mt-2.5 max-h-60 overflow-y-auto pr-1">
+                    <MacroRuleHistoryTimeline
+                      ruleId={editingRule.id}
+                      provinces={provinces}
+                      rule={editingRule}
+                      compact
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(false)}>
                 Huỷ
@@ -1933,6 +2025,14 @@ export function PricingMacroManager() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* ───────── RULE HISTORY DIALOG ───────── */}
+      <MacroRuleHistoryDialog
+        rule={historyRule}
+        ruleTitle={historyRule ? ruleTitle(historyRule) : undefined}
+        provinces={provinces}
+        onClose={() => setHistoryRule(null)}
+      />
 
       {/* ───────── BULK CREATE DIALOG ───────── */}
       <MacroBulkDialog

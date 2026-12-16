@@ -1,7 +1,7 @@
 'use client';
 import type { DriverPresence } from './driver-presence';
 import { KM_TABLES_KEY, serializeKmTables, type KmTables, type KmTablesResponse } from '@/lib/km-tables';
-import { Driver, User, Booking, AdminUnit, Route, BookingStatus, SystemConfig, Promotion, PromotionAssignee, VoucherCampaign, VoucherCampaignStats, ScheduledNotification, NotificationTargetType, NotificationTargetData, NotificationAudience, News, Banner, TransportCompany, AppPopup, DriverFeedback, LeakageTraceRow, LeakageTraceStatus, LeakageVerdict, DriverCancelStat, DriverCancelTrip, DriverCancelCheckStatus, DriverCancelCheckEvent, CustomerCallStatus, CustomerCallFilter, TestTripFilter, DuplicateTripFilter, AdminCreatedTripFilter, BookingCustomerCallEvent, AdminMe, AdminRole, FunctionOverride, FunctionCatalogItem, AdminAssignmentUser, DriverReputation, DriverTripRating, DriverReputationRanking, RecentDriverRating, DriverTeamStage, TeamMemberState, TeamProvinceRow, TeamDriverRow, TeamSummary, DriverTeamEvent, DriverTeamDetail, TeamOwner, TeamMemberRow, PricingMacroRule, PricingMacroRulePage, SavedPricingMacroRule, MacroBandWarnings, BulkCreatePricingMacroRulesRequest, BulkCreatePricingMacroRulesResult, BulkDeletePricingMacroRulesResult, BulkDisablePricingMacroRulesResult, ProvinceOption, WardOption, SimulatePricingMacroDto, SimulatePricingMacroResult, SpecialZone, SpecialZoneFlatPrice, UpsertSpecialZoneFlatPriceRequest, WardGroup, UpsertWardGroupRequest, WardLegacyProvince, WardLegacyWard } from '@/lib/types';
+import { Driver, User, Booking, AdminUnit, Route, BookingStatus, SystemConfig, Promotion, PromotionAssignee, VoucherCampaign, VoucherCampaignStats, ScheduledNotification, NotificationTargetType, NotificationTargetData, NotificationAudience, News, Banner, TransportCompany, AppPopup, DriverFeedback, LeakageTraceRow, LeakageTraceStatus, LeakageVerdict, DriverCancelStat, DriverCancelTrip, DriverCancelCheckStatus, DriverCancelCheckEvent, CustomerCallStatus, CustomerCallFilter, TestTripFilter, DuplicateTripFilter, AdminCreatedTripFilter, BookingCustomerCallEvent, AdminMe, AdminRole, FunctionOverride, FunctionCatalogItem, AdminAssignmentUser, DriverReputation, DriverTripRating, DriverReputationRanking, RecentDriverRating, DriverTeamStage, TeamMemberState, TeamProvinceRow, TeamDriverRow, TeamSummary, DriverTeamEvent, DriverTeamDetail, TeamOwner, TeamMemberRow, PricingMacroRule, PricingMacroRulePage, PricingMacroRuleHistoryResponse, SavedPricingMacroRule, MacroBandWarnings, BulkCreatePricingMacroRulesRequest, BulkCreatePricingMacroRulesResult, BulkDeletePricingMacroRulesResult, BulkDisablePricingMacroRulesResult, ProvinceOption, WardOption, SimulatePricingMacroDto, SimulatePricingMacroResult, SpecialZone, SpecialZoneFlatPrice, UpsertSpecialZoneFlatPriceRequest, WardGroup, UpsertWardGroupRequest, WardLegacyProvince, WardLegacyWard } from '@/lib/types';
 import type { DriverOnlineState } from '@/lib/driver-presence';
 import {
   buildRankingQuery,
@@ -5760,6 +5760,7 @@ export type MacroSortField =
   | 'dest'
   | 'id'
   | 'createdAt'
+  | 'updatedAt'
   | 'isActive'
   | 'serviceType';
 
@@ -5819,6 +5820,7 @@ export type MacroSearchParams = {
   adjustmentType?: PricingMacroRule['adjustmentType'];
   q?: string;
   cover?: boolean;
+  editedOnly?: boolean;
   page?: number;
   limit?: number;
   sortBy?: MacroSortField;
@@ -5947,6 +5949,7 @@ export async function searchPricingMacroRules(params: MacroSearchParams): Promis
     ['q', params.q],
     // Chỉ gửi khi BẬT: máy chủ coi có mặt tham số là bật.
     ['cover', params.cover === true ? true : undefined],
+    ['editedOnly', params.editedOnly === true ? true : undefined],
     ['page', params.page],
     ['limit', params.limit],
     ['sortBy', params.sortBy],
@@ -5997,6 +6000,16 @@ export async function getPricingMacroWards(provinceCode?: string): Promise<WardO
 export async function getPricingMacroRule(id: number): Promise<PricingMacroRule> {
   const response = await fetchWithAuth(`/pricing/macro-rules/${id}`);
   return unwrap<PricingMacroRule>(response);
+}
+
+/** Lịch sử tạo / chỉnh sửa / tắt / xoá của một quy tắc điều chỉnh khu vực (mới nhất trước). */
+export async function getPricingMacroRuleHistory(
+  id: number,
+  limit?: number,
+): Promise<PricingMacroRuleHistoryResponse> {
+  const qs = macroQueryString([['limit', limit]]);
+  const response = await fetchWithAuth(`/pricing/macro-rules/${id}/history${qs}`);
+  return unwrap<PricingMacroRuleHistoryResponse>(response);
 }
 
 /** Backend mới trả kèm `warnings` (cảnh báo không chặn); backend cũ không có field này. */
