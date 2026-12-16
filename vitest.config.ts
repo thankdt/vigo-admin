@@ -7,6 +7,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Các spec jsdom dùng userEvent gõ form dài tốn ~2.5-3.5s khi chạy lẻ, nên khi
+    // release:prepare chạy song song >180 file dễ vượt trần mặc định 5000ms.
+    testTimeout: 15_000,
     setupFiles: ['./vitest.setup.ts'],
     /**
      * Repo có HAI test runner. `*.node.test.ts` viết bằng `node:test` và chạy qua tsx
