@@ -51,6 +51,7 @@ describe('EMPTY_FILTERS / hasActiveFilters', () => {
       q: '',
       cover: false,
       includeBoundaryOverlap: false,
+      editedOnly: false,
     });
     expect(Object.isFrozen(EMPTY_FILTERS)).toBe(true);
     expect(hasActiveFilters(EMPTY_FILTERS)).toBe(false);
@@ -65,6 +66,7 @@ describe('EMPTY_FILTERS / hasActiveFilters', () => {
     expect(hasActiveFilters(f({ isActive: 'false' }))).toBe(true);
     expect(hasActiveFilters(f({ isActive: 'true' }))).toBe(true);
     expect(hasActiveFilters(f({ q: '#12' }))).toBe(true);
+    expect(hasActiveFilters(f({ editedOnly: true }))).toBe(true);
   });
 
   it('chỉ khoảng trắng / chỉ tắt «gồm cấp tỉnh» (không có điểm nào) thì KHÔNG phải đang lọc', () => {
@@ -75,8 +77,14 @@ describe('EMPTY_FILTERS / hasActiveFilters', () => {
 });
 
 describe('toSearchParams — mỗi đầu gửi MÃ hoặc CHỮ, không bao giờ cả hai', () => {
-  it('bộ lọc rỗng: chỉ còn trang', () => {
+  it('bộ lọc rỗng: chỉ còn trang; editedOnly=true gửi editedOnly: true và không dùng noteOnlyQuery', () => {
     expect(toSearchParams(EMPTY_FILTERS, PAGING)).toStrictEqual({ page: 3, limit: 20 });
+    expect(toSearchParams(f({ editedOnly: true }), PAGING)).toStrictEqual({
+      page: 3,
+      limit: 20,
+      editedOnly: true,
+    });
+    expect(noteOnlyQuery(f({ q: '#12', editedOnly: true }))).toBeNull();
   });
 
   it('điểm đón là xã: gửi mã tỉnh + mã xã, mặc định KHÔNG gửi cover; bật cover ⇒ gửi cover: true', () => {

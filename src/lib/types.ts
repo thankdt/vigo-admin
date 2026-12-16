@@ -1222,6 +1222,56 @@ export type MacroRuleWarning = {
   ruleId: number | null;
 };
 
+export type MacroRuleHistoryAction =
+  | 'CREATE'
+  | 'UPDATE'
+  | 'BULK_CREATE'
+  | 'BULK_DISABLE'
+  | 'DELETE'
+  | 'BULK_DELETE';
+
+export type MacroRuleFieldChange = {
+  field: string;
+  from: string | number | boolean | null;
+  to: string | number | boolean | null;
+};
+
+export type MacroRuleHistorySnapshot = {
+  name: string;
+  isActive: boolean;
+  priority: number;
+  serviceType: string;
+  vehicleType: string;
+  originProvinceCode: string | null;
+  originWardCode: string | null;
+  destProvinceCode: string | null;
+  destWardCode: string | null;
+  adjustmentType: string;
+  adjustmentValue: number;
+  applyPerSeat: boolean;
+  isBidirectional: boolean;
+  note: string | null;
+};
+
+export type PricingMacroRuleHistoryItem = {
+  id: number;
+  ruleId: number;
+  action: MacroRuleHistoryAction;
+  changedByUserId: string | null;
+  changedByName: string | null;
+  beforeSnapshot: MacroRuleHistorySnapshot | null;
+  afterSnapshot: MacroRuleHistorySnapshot | null;
+  changes: MacroRuleFieldChange[];
+  createdAt: string;
+};
+
+export type PricingMacroRuleHistoryResponse = {
+  ruleId: number;
+  items: PricingMacroRuleHistoryItem[];
+  total: number;
+  wardNames: Record<string, string>;
+};
+
 export type PricingMacroRule = {
   id: number;
   name: string;
@@ -1244,6 +1294,11 @@ export type PricingMacroRule = {
   /** Tên phường/xã hoặc điểm đặc biệt (chỉ có trong danh sách phân trang của backend mới). */
   originWardName?: string;
   destWardName?: string;
+  /** Tóm tắt lịch sử sửa đổi (backend mới gắn kèm theo trang; backend cũ không có field này). */
+  editCount?: number;
+  lastEditedAt?: string | null;
+  lastEditedByName?: string | null;
+  lastChanges?: MacroRuleFieldChange[] | null;
 };
 
 /** `GET /pricing/macro-rules?page&limit&search`. */
