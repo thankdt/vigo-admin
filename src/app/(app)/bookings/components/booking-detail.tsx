@@ -223,29 +223,62 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
           </div>
 
           {/* HTX */}
-          <div className="border-l-2 border-purple-500 pl-3 space-y-1.5 text-sm">
-            <div className="text-xs font-semibold text-purple-700 uppercase tracking-wide">HTX</div>
-            <div className="flex justify-between">
-              <span>Doanh thu HTX (hoa hồng)</span>
-              <span>{fmtVnd(htxCommission)}</span>
-            </div>
-            {htxVatRemit > 0 && (
-              <div className="flex justify-between">
-                <span>VAT HTX phải nộp</span>
-                <span>{fmtVnd(htxVatRemit)}</span>
+          {(() => {
+            const receivingHtxName =
+              earnings.htxTransportCompanyName ??
+              booking.transportCompany?.name ??
+              booking.driver?.linkedTransportCompany?.name ??
+              booking.driver?.transportCompany?.name ??
+              null;
+            const isLinkedHtxReceiving =
+              earnings.htxAttributionSource === 'LINKED' ||
+              Boolean(booking.transportCompany?.isLinked) ||
+              (earnings.htxAttributionSource === undefined &&
+                Boolean(
+                  booking.driver?.linkedTransportCompanyId ||
+                    booking.driver?.linkedTransportCompany,
+                ));
+            return (
+              <div className="border-l-2 border-purple-500 pl-3 space-y-1.5 text-sm">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-purple-700 uppercase tracking-wide">
+                  <span>HTX</span>
+                  {receivingHtxName && (
+                    <span className="normal-case font-medium text-foreground">
+                      · {receivingHtxName}
+                    </span>
+                  )}
+                  {isLinkedHtxReceiving && (
+                    <Badge
+                      variant="outline"
+                      className="normal-case h-4 px-1.5 text-[10px] font-medium border-purple-300 bg-purple-50 text-purple-700"
+                    >
+                      HTX liên kết
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex justify-between">
+                  <span>Doanh thu HTX (hoa hồng)</span>
+                  <span>{fmtVnd(htxCommission)}</span>
+                </div>
+                {htxVatRemit > 0 && (
+                  <div className="flex justify-between">
+                    <span>VAT HTX phải nộp</span>
+                    <span>{fmtVnd(htxVatRemit)}</span>
+                  </div>
+                )}
+                {pit > 0 && (
+                  <div className="flex justify-between">
+                    <span>Thuế TNCN nộp hộ tài xế</span>
+                    <span>{fmtVnd(pit)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t pt-1 font-semibold">
+                  <span>= Tổng HTX</span>
+                  <span className="text-purple-700">{fmtVnd(htxTotalReceived)}</span>
+                </div>
               </div>
-            )}
-            {pit > 0 && (
-              <div className="flex justify-between">
-                <span>Thuế TNCN nộp hộ tài xế</span>
-                <span>{fmtVnd(pit)}</span>
-              </div>
-            )}
-            <div className="flex justify-between border-t pt-1 font-semibold">
-              <span>= Tổng HTX</span>
-              <span className="text-purple-700">{fmtVnd(htxTotalReceived)}</span>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Vigo */}
           <div className="border-l-2 border-red-500 pl-3 space-y-1.5 text-sm">
