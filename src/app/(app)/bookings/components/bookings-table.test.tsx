@@ -351,6 +351,8 @@ describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hi�
             driverTotalReceived: 187150,
             htxCommission: 10000,
             htxCommissionRate: 0.05,
+            vatRate: 0.08,
+            pitRate: 0.015,
             htxTransportCompanyId: 'tc-anh-minh',
             htxTransportCompanyName: 'HTX Vận Tải Anh Minh',
             htxAttributionSource: 'LINKED',
@@ -366,5 +368,58 @@ describe('PriceBreakdownCard — Phương án 1 (COMMISSION_OFFSET) & sửa hi�
 
     expect(screen.getByText(/HTX Vận Tải Anh Minh/)).toBeInTheDocument();
     expect(screen.getByText('HTX liên kết')).toBeInTheDocument();
+    expect(screen.getByText('Biểu phí 5%')).toBeInTheDocument();
+    expect(screen.getByText('(hoa hồng 5%)')).toBeInTheDocument();
+    expect(screen.getByText('(95%)')).toBeInTheDocument();
+    expect(screen.getByText('(8%)')).toBeInTheDocument();
+    expect(screen.getAllByText('(1,5%)')).toHaveLength(2);
+  });
+
+  it('hiển thị "Biểu phí mặc định" khi chuyến chưa có tài xế nhận và hiện mức riêng/chuẩn của tài team', () => {
+    render(
+      <PriceBreakdownCard
+        booking={{
+          ...baseBooking,
+          driverId: null,
+          price: 200000,
+          finalPrice: 216000,
+          priceBreakdown: {
+            ...breakdown,
+            transportPrice: 200000,
+            vatAmount: 16000,
+          },
+          driverEarnings: {
+            voucherSettlementMode: 'COMMISSION_OFFSET',
+            grossPrice: 200000,
+            commissionRate: 0,
+            standardCommissionRate: 0.05,
+            commissionAmount: 0,
+            grossCommissionAmount: 0,
+            grossEarnings: 200000,
+            personalIncomeTaxRate: 0.015,
+            personalIncomeTaxAmount: 3000,
+            netEarnings: 197000,
+            priceAfterDiscount: 200000,
+            vatAmount: 16000,
+            finalPrice: 216000,
+            tripCashKept: 197000,
+            driverTotalReceived: 197000,
+            htxCommission: 8000,
+            htxCommissionRate: 0.04,
+            htxAttributionSource: 'NONE',
+            htxVatRemit: 16000,
+            htxTotalReceived: 27000,
+            vigoCommission: -8000,
+            vigoVatRemit: 0,
+            vigoTotalReceived: -8000,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Biểu phí mặc định 4%')).toBeInTheDocument();
+    expect(screen.getByText('(hoa hồng 4%)')).toBeInTheDocument();
+    expect(screen.getByText('(0%, chuẩn 5%)')).toBeInTheDocument();
+    expect(screen.getByText('(100%)')).toBeInTheDocument();
   });
 });

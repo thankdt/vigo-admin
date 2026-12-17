@@ -73,6 +73,13 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
   const [editingRuleId, setEditingRuleId] = React.useState<number | null>(null);
   const fmtVnd = (v: number | string | null | undefined) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(v ?? 0));
+  // Định dạng % biểu phí gọn theo chuẩn VN: 0.05 → "5%", 0.015 → "1,5%", 0.0425 → "4,25%".
+  const fmtPct = (rate: number | string | null | undefined): string | null => {
+    if (rate === null || rate === undefined || rate === '') return null;
+    const n = Number(rate);
+    if (!Number.isFinite(n)) return null;
+    return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(n * 100)}%`;
+  };
 
   const breakdown = booking.priceBreakdown;
   const earnings = booking.driverEarnings;
@@ -120,6 +127,36 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
     const vigoVatRemit = Number(earnings.vigoVatRemit ?? 0);
     const htxTotalReceived = Number(earnings.htxTotalReceived ?? 0);
     const vigoTotalReceived = Number(earnings.vigoTotalReceived ?? 0);
+    const driverRateNum =
+      earnings.commissionRate != null && Number.isFinite(Number(earnings.commissionRate))
+        ? Number(earnings.commissionRate)
+        : null;
+    const standardRateNum =
+      (earnings.standardCommissionRate ?? earnings.bookingCommissionRate) != null &&
+      Number.isFinite(Number(earnings.standardCommissionRate ?? earnings.bookingCommissionRate))
+        ? Number(earnings.standardCommissionRate ?? earnings.bookingCommissionRate)
+        : null;
+    const htxRateNum =
+      earnings.htxCommissionRate != null && Number.isFinite(Number(earnings.htxCommissionRate))
+        ? Number(earnings.htxCommissionRate)
+        : null;
+    const pitRateNum =
+      (earnings.pitRate ?? earnings.personalIncomeTaxRate) != null &&
+      Number.isFinite(Number(earnings.pitRate ?? earnings.personalIncomeTaxRate))
+        ? Number(earnings.pitRate ?? earnings.personalIncomeTaxRate)
+        : null;
+    const driverRatePct = fmtPct(driverRateNum);
+    const standardRatePct = fmtPct(standardRateNum);
+    const htxRatePct = fmtPct(htxRateNum);
+    const pitRatePct = fmtPct(pitRateNum);
+    const hasCustomDriverRate =
+      driverRateNum != null &&
+      standardRateNum != null &&
+      Math.abs(driverRateNum - standardRateNum) > 1e-6;
+    const htxVatSharePct =
+      driverRateNum != null ? fmtPct(Math.max(0, Math.min(1, 1 - driverRateNum))) : null;
+    const vigoVatSharePct =
+      driverRateNum != null ? fmtPct(Math.max(0, Math.min(1, driverRateNum))) : null;
     const isCommissionOffset = earnings.voucherSettlementMode === 'COMMISSION_OFFSET';
     // Phí nền tảng THỰC TRỪ ví tài xế: ưu tiên `commissionAmount` thay vì
     // `htxCommission + vigoCommission` (trước đây khi có KM, tổng htx+vigo đã bị
@@ -169,6 +206,14 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
             <div className="flex justify-between gap-2 text-red-600">
               <span>
                 − Phí nền tảng
+                {driverRatePct && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {' '}
+                    ({hasCustomDriverRate && standardRatePct
+                      ? `${driverRatePct}, chuẩn ${standardRatePct}`
+                      : driverRatePct})
+                  </span>
+                )}
                 {isCommissionOffset && voucherOffset > 0 && (
                   <span className="text-xs font-normal text-muted-foreground">
                     {' '}
@@ -184,7 +229,12 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
             </div>
             {pit > 0 && (
               <div className="flex justify-between text-red-600">
-                <span>− Thuế TNCN</span>
+                <span>
+                  − Thuế TNCN
+                  {pitRatePct && (
+                    <span className="text-xs font-normal text-muted-foreground"> ({pitRatePct})</span>
+                  )}
+                </span>
                 <span>-{fmtVnd(pit)}</span>
               </div>
             )}
@@ -255,20 +305,45 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
                       HTX liên kết
                     </Badge>
                   )}
+                  {htxRatePct && (
+                    <Badge
+                      variant="outline"
+                      className="normal-case h-4 px-1.5 text-[10px] font-medium border-purple-200 bg-white text-purple-700"
+                    >
+                      {receivingHtxName || booking.driverId
+                        ? `Biểu phí ${htxRatePct}`
+                        : `Biểu phí mặc định ${htxRatePct}`}
+                    </Badge>
+                  )}
                 </div>
                 <div className="flex justify-between">
-                  <span>Doanh thu HTX (hoa hồng)</span>
+                  <span>
+                    Doanh thu HTX{' '}
+                    <span className="text-xs text-muted-foreground">
+                      ({htxRatePct ? `hoa hồng ${htxRatePct}` : 'hoa hồng'})
+                    </span>
+                  </span>
                   <span>{fmtVnd(htxCommission)}</span>
                 </div>
                 {htxVatRemit > 0 && (
                   <div className="flex justify-between">
-                    <span>VAT HTX phải nộp</span>
+                    <span>
+                      VAT HTX phải nộp
+                      {htxVatSharePct && (
+                        <span className="text-xs text-muted-foreground"> ({htxVatSharePct})</span>
+                      )}
+                    </span>
                     <span>{fmtVnd(htxVatRemit)}</span>
                   </div>
                 )}
                 {pit > 0 && (
                   <div className="flex justify-between">
-                    <span>Thuế TNCN nộp hộ tài xế</span>
+                    <span>
+                      Thuế TNCN nộp hộ tài xế
+                      {pitRatePct && (
+                        <span className="text-xs text-muted-foreground"> ({pitRatePct})</span>
+                      )}
+                    </span>
                     <span>{fmtVnd(pit)}</span>
                   </div>
                 )}
@@ -289,7 +364,12 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
             </div>
             {vigoVatRemit > 0 && (
               <div className="flex justify-between">
-                <span>VAT Vigo phải nộp</span>
+                <span>
+                  VAT Vigo phải nộp
+                  {vigoVatSharePct && (
+                    <span className="text-xs text-muted-foreground"> ({vigoVatSharePct})</span>
+                  )}
+                </span>
                 <span>{fmtVnd(vigoVatRemit)}</span>
               </div>
             )}
@@ -491,7 +571,12 @@ export function PriceBreakdownCard({ booking }: { booking: Booking }) {
           </div>
           {vatAmount > 0 && (
             <div className="flex justify-between">
-              <span>Thuế VAT</span>
+              <span>
+                Thuế VAT
+                {fmtPct(earnings?.vatRate) && (
+                  <span className="text-xs text-muted-foreground"> ({fmtPct(earnings?.vatRate)})</span>
+                )}
+              </span>
               <span>+{fmtVnd(vatAmount)}</span>
             </div>
           )}
