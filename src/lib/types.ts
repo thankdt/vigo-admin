@@ -318,6 +318,9 @@ export type DriverEarnings = {
   htxTotalReceived?: number;
   vigoTotalReceived?: number;
   htxCommissionRate?: number;
+  bookingCommissionRate?: number;
+  pitRate?: number;
+  vatRate?: number;
   htxTransportCompanyId?: string | null;
   htxTransportCompanyName?: string | null;
   htxAttributionSource?: 'LINKED' | 'DIRECT' | 'NONE';
