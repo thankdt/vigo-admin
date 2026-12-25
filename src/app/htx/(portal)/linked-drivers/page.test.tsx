@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@/lib/api', () => ({
@@ -8,6 +8,8 @@ vi.mock('@/lib/api', () => ({
   htxGetMe: vi.fn(),
   htxUploadContractTemplate: vi.fn(),
   htxDeleteContractTemplate: vi.fn(),
+  htxUploadMySignatureAsset: vi.fn(),
+  htxDeleteMySignatureAsset: vi.fn(),
   htxListDrivers: vi.fn(),
   htxToggleDriverActive: vi.fn(),
   htxGetDriverDetail: vi.fn(),
@@ -17,21 +19,26 @@ vi.mock('@/lib/api', () => ({
   htxUnbanDriver: vi.fn(),
   htxUploadDriverLinkedContract: vi.fn(),
   htxDeleteDriverLinkedContract: vi.fn(),
+  htxESignDriverContract: vi.fn(),
+  htxRejectDriverESign: vi.fn(),
   getHtxContractPreview: vi.fn(),
   htxSignContract: vi.fn(),
   htxRejectContract: vi.fn(),
 }));
 
+const mockToast = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 import HtxLinkedDriversPage from './page';
 import {
   htxApproveDriver,
+  htxESignDriverContract,
   htxGetDriverDetail,
   htxGetMe,
   htxListDrivers,
+  htxRejectDriverESign,
   type HtxDriverDetail,
   type HtxDriverRow,
 } from '@/lib/api';
@@ -96,10 +103,15 @@ describe('HtxLinkedDriversPage', () => {
     vi.mocked(htxGetMe).mockResolvedValue({
       id: 'tc-anh-minh',
       name: 'HTX Vận Tải Anh Minh',
+      ownerName: 'Trần Văn Hùng',
       isActive: true,
       isLinkedPartner: true,
       contractTemplateUrl: 'uploads/htx-templates/mau.pdf',
       contractTemplateName: 'Mau_HD_Anh_Minh.pdf',
+      htxSignatureUrl: 'signatures/htx/tc-anh-minh/sig.png',
+      htxSignatureSignedUrl: 'https://r2.example/htx-sig.png',
+      htxStampUrl: 'signatures/htx/tc-anh-minh/stamp.png',
+      htxStampSignedUrl: 'https://r2.example/htx-stamp.png',
     });
     vi.mocked(htxListDrivers).mockResolvedValue({
       data: [linkedRowBase],
@@ -152,7 +164,7 @@ describe('HtxLinkedDriversPage', () => {
     expect(disabledBtn).toBeDisabled();
   });
 
-  it('mở chi tiết tài xế liên kết đã có hợp đồng cho phép duyệt 1 bước', async () => {
+  it('mở chi tiết tài xế liên kết đã có hợp đồng giấy cho phép duyệt 1 bước', async () => {
     const user = userEvent.setup();
     render(<HtxLinkedDriversPage />);
 
@@ -166,5 +178,226 @@ describe('HtxLinkedDriversPage', () => {
     await user.click(screen.getByRole('button', { name: /Xác nhận duyệt/i }));
 
     await waitFor(() => expect(htxApproveDriver).toHaveBeenCalledWith('drv-linked-1', ['RIDE'], ''));
+  });
+
+  it('tài xế đã ký điện tử (PENDING_HTX): chủ HTX dùng chữ ký & dấu đã lưu bấm Ký điện tử & Duyệt tài xế 1 bước', async () => {
+    const user = userEvent.setup();
+    const pendingESignRow: HtxDriverRow = {
+      ...linkedRowBase,
+      linkedContractFiles: [],
+      hasLinkedContract: false,
+      htxApprovalStatus: 'PENDING_HTX',
+      isCurrentHtxElectronicContract: true,
+      hasElectronicContract: false,
+      contractSignedAt: '2026-12-25T08:00:00Z',
+    };
+    const pendingESignDetail: HtxDriverDetail = {
+      ...linkedDetailBase,
+      linkedContractFiles: [],
+      hasLinkedContract: false,
+      htxApprovalStatus: 'PENDING_HTX',
+      isCurrentHtxElectronicContract: true,
+      hasElectronicContract: false,
+      contractSignedAt: '2026-12-25T08:00:00Z',
+      contractPdfUrl: 'contracts/htx-driver/drv-linked-1/tc-anh-minh-1700.pdf',
+      contractPdfSignedUrl: 'https://r2.example/driver-only.pdf',
+      contractSignatureSignedUrl: 'https://r2.example/driver-sig.png',
+    };
+    vi.mocked(htxListDrivers).mockResolvedValue({
+      data: [pendingESignRow],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    vi.mocked(htxGetDriverDetail).mockResolvedValue(pendingESignDetail);
+    vi.mocked(htxESignDriverContract).mockResolvedValue({
+      ...pendingESignDetail,
+      isApproved: true,
+      htxApprovalStatus: 'HTX_APPROVED',
+      hasLinkedContract: true,
+      hasElectronicContract: true,
+      contractPdfSignedUrl: 'https://r2.example/final-signed.pdf',
+      signed: true,
+      approved: true,
+      warnings: [],
+      approvalError: null,
+      htxSignatureUrl: 'signatures/htx/tc-anh-minh/sig.png',
+      htxSignatureSignedUrl: 'https://r2.example/htx-sig.png',
+    });
+
+    render(<HtxLinkedDriversPage />);
+    const pendingBtn = await screen.findByRole('button', { name: /Ký ĐT \(chờ HTX\)/i });
+    await user.click(pendingBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByAltText('Chữ ký tài xế')).toBeInTheDocument();
+    expect(within(dialog).getByAltText('Chữ ký HTX đã lưu')).toBeInTheDocument();
+
+    const signApproveBtn = within(dialog).getByRole('button', { name: /Ký điện tử & Duyệt tài xế/i });
+    expect(signApproveBtn).toBeDisabled();
+
+    await user.click(within(dialog).getByLabelText(/Tôi đại diện HTX xác nhận/i));
+    expect(signApproveBtn).toBeEnabled();
+    await user.click(signApproveBtn);
+
+    await waitFor(() =>
+      expect(htxESignDriverContract).toHaveBeenCalledWith(
+        'drv-linked-1',
+        expect.objectContaining({
+          signerName: 'Trần Văn Hùng',
+          useSavedSignature: true,
+          useSavedStamp: true,
+          approveAfterSign: true,
+          enabledServices: ['RIDE'],
+        }),
+      ),
+    );
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Đã ký điện tử & duyệt tài xế' }),
+    );
+  });
+
+  it('partial failure khi duyệt (DRV_007): vẫn giữ trạng thái hợp đồng ĐÃ KÝ và giữ dialog mở', async () => {
+    const user = userEvent.setup();
+    const pendingDetail: HtxDriverDetail = {
+      ...linkedDetailBase,
+      linkedContractFiles: [],
+      hasLinkedContract: false,
+      htxApprovalStatus: 'PENDING_HTX',
+      isCurrentHtxElectronicContract: true,
+      contractPdfSignedUrl: 'https://r2.example/driver-only.pdf',
+    };
+    vi.mocked(htxListDrivers).mockResolvedValue({
+      data: [{
+        ...linkedRowBase,
+        linkedContractFiles: [],
+        hasLinkedContract: false,
+        htxApprovalStatus: 'PENDING_HTX',
+        isCurrentHtxElectronicContract: true,
+      }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    vi.mocked(htxGetDriverDetail).mockResolvedValue(pendingDetail);
+    vi.mocked(htxESignDriverContract).mockResolvedValue({
+      ...pendingDetail,
+      isApproved: false,
+      htxApprovalStatus: 'HTX_APPROVED',
+      hasLinkedContract: true,
+      hasElectronicContract: true,
+      htxApprovedAt: '2026-12-25T09:10:00Z',
+      contractPdfSignedUrl: 'https://r2.example/final-2party.pdf',
+      signed: true,
+      approved: false,
+      warnings: [],
+      approvalError: {
+        code: 'DRV_007',
+        message: 'Biển số xe đã được một tài xế khác sử dụng trên hệ thống.',
+      },
+      htxSignatureUrl: 'signatures/htx/tc-anh-minh/sig.png',
+      htxSignatureSignedUrl: 'https://r2.example/htx-sig.png',
+    });
+
+    render(<HtxLinkedDriversPage />);
+    await user.click(await screen.findByRole('button', { name: /Ký ĐT \(chờ HTX\)/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByLabelText(/Tôi đại diện HTX xác nhận/i));
+    await user.click(within(dialog).getByRole('button', { name: /Ký điện tử & Duyệt tài xế/i }));
+
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: 'destructive',
+          title: 'Đã ký hợp đồng, nhưng chưa duyệt được tài xế',
+          description: 'Biển số xe đã được một tài xế khác sử dụng trên hệ thống.',
+        }),
+      ),
+    );
+    // Dialog vẫn mở và badge chuyển sang Hai bên đã ký ĐT
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).getByText('Hai bên đã ký ĐT')).toBeInTheDocument();
+  });
+
+  it('từ chối hợp đồng điện tử gọi htxRejectDriverESign mà không làm từ chối hồ sơ KYC', async () => {
+    const user = userEvent.setup();
+    const pendingDetail: HtxDriverDetail = {
+      ...linkedDetailBase,
+      linkedContractFiles: [],
+      hasLinkedContract: false,
+      htxApprovalStatus: 'PENDING_HTX',
+      isCurrentHtxElectronicContract: true,
+    };
+    vi.mocked(htxListDrivers).mockResolvedValue({
+      data: [{
+        ...linkedRowBase,
+        linkedContractFiles: [],
+        hasLinkedContract: false,
+        htxApprovalStatus: 'PENDING_HTX',
+        isCurrentHtxElectronicContract: true,
+      }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    vi.mocked(htxGetDriverDetail).mockResolvedValue(pendingDetail);
+    vi.mocked(htxRejectDriverESign).mockResolvedValue({
+      ...pendingDetail,
+      htxApprovalStatus: 'HTX_REJECTED',
+      contractRejectionReason: 'Chữ ký mờ quá',
+    });
+
+    render(<HtxLinkedDriversPage />);
+    await user.click(await screen.findByRole('button', { name: /Ký ĐT \(chờ HTX\)/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: /Từ chối hợp đồng/i }));
+    await user.type(within(dialog).getByLabelText(/Lý do yêu cầu tài xế ký lại/i), 'Chữ ký mờ quá');
+    await user.click(within(dialog).getByRole('button', { name: /Xác nhận từ chối HĐ/i }));
+
+    await waitFor(() =>
+      expect(htxRejectDriverESign).toHaveBeenCalledWith('drv-linked-1', 'Chữ ký mờ quá'),
+    );
+    expect(await within(dialog).findByText('HĐ ĐT bị từ chối')).toBeInTheDocument();
+  });
+
+  it('P0-2: cho phép xoá sạch tên người ký và bỏ tích con dấu đỏ mà không tự bật lại khi gõ tên khác', async () => {
+    const user = userEvent.setup();
+    const pendingDetail: HtxDriverDetail = {
+      ...linkedDetailBase,
+      linkedContractFiles: [],
+      hasLinkedContract: false,
+      htxApprovalStatus: 'PENDING_HTX',
+      isCurrentHtxElectronicContract: true,
+    };
+    vi.mocked(htxListDrivers).mockResolvedValue({
+      data: [{
+        ...linkedRowBase,
+        linkedContractFiles: [],
+        hasLinkedContract: false,
+        htxApprovalStatus: 'PENDING_HTX',
+        isCurrentHtxElectronicContract: true,
+      }],
+      meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+    });
+    vi.mocked(htxGetDriverDetail).mockResolvedValue(pendingDetail);
+
+    render(<HtxLinkedDriversPage />);
+    await user.click(await screen.findByRole('button', { name: /Ký ĐT \(chờ HTX\)/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    const signerInput = within(dialog).getByLabelText(/Họ tên người đại diện HTX ký/i) as HTMLInputElement;
+    expect(signerInput.value).toBe('Trần Văn Hùng');
+
+    const stampCheckbox = within(dialog).getByLabelText(/Đính kèm con dấu đỏ đã lưu/i);
+    expect(stampCheckbox).toBeChecked();
+
+    // Bỏ tích con dấu đỏ
+    await user.click(stampCheckbox);
+    expect(stampCheckbox).not.toBeChecked();
+
+    // Xoá sạch tên người ký -> phải giữ trống, không tự nhảy lại 'Trần Văn Hùng'
+    await user.clear(signerInput);
+    expect(signerInput.value).toBe('');
+
+    // Gõ tên mới -> con dấu đỏ vẫn phải giữ nguyên trạng thái đã bỏ tích
+    await user.type(signerInput, 'Phó chủ nhiệm Lê B');
+    expect(signerInput.value).toBe('Phó chủ nhiệm Lê B');
+    expect(stampCheckbox).not.toBeChecked();
   });
 });

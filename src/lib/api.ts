@@ -2119,11 +2119,16 @@ export type HtxDriverRow = {
   lifetimeIncome: number;
   lifetimeTax: number;
   contractPdfUrl?: string | null;
+  contractPdfSignedUrl?: string | null;
   contractSignatureUrl?: string | null;
+  contractSignatureSignedUrl?: string | null;
   contractSignedAt?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: any;
+  contractRejectionReason?: string | null;
+  isCurrentHtxElectronicContract?: boolean;
+  hasElectronicContract?: boolean;
   linkedTransportCompanyId?: string | null;
   isLinkedDriver?: boolean;
   originalTransportCompanyName?: string | null;
@@ -2162,6 +2167,17 @@ export type HtxDriverDetail = {
     images?: string[] | string;
   } | null;
   htxConfirmationImage: string | null;
+  contractPdfUrl?: string | null;
+  contractPdfSignedUrl?: string | null;
+  contractSignatureUrl?: string | null;
+  contractSignatureSignedUrl?: string | null;
+  contractSignedAt?: string | null;
+  htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
+  htxApprovedAt?: string | null;
+  htxSignatureInfo?: any;
+  contractRejectionReason?: string | null;
+  isCurrentHtxElectronicContract?: boolean;
+  hasElectronicContract?: boolean;
   linkedTransportCompanyId?: string | null;
   isLinkedDriver?: boolean;
   originalTransportCompanyName?: string | null;
@@ -2240,7 +2256,7 @@ export async function htxGetMe(): Promise<TransportCompany> {
 
 async function putFileToPresignedUrl(
   url: string,
-  file: File,
+  file: Blob | File,
   contentType: string,
 ): Promise<void> {
   const response = await fetch(url, {
@@ -2306,6 +2322,138 @@ export async function htxDeleteContractTemplate(): Promise<{
     method: 'DELETE',
   });
   return unwrap(response);
+}
+
+export type HtxSignatureAssetKind = 'signature' | 'stamp';
+
+export type HtxSignatureAssetResult = {
+  id: string;
+  htxSignatureUrl: string | null;
+  htxSignatureSignedUrl: string | null;
+  htxStampUrl: string | null;
+  htxStampSignedUrl: string | null;
+};
+
+export async function htxUploadMySignatureAsset(
+  kind: HtxSignatureAssetKind,
+  fileOrBlob: File | Blob,
+  filename?: string,
+): Promise<HtxSignatureAssetResult> {
+  const resolvedName =
+    filename ||
+    (fileOrBlob instanceof File && fileOrBlob.name ? fileOrBlob.name : `${kind}.png`);
+  const contentType = fileOrBlob.type || 'image/png';
+  const presignRes = await fetchWithAuth('/htx/me/signature/presign', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind,
+      filename: resolvedName,
+      contentType,
+      size: fileOrBlob.size || undefined,
+    }),
+  });
+  const presigned = await unwrap<{
+    url: string;
+    key: string;
+    contentType: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, fileOrBlob, presigned.contentType);
+
+  const commitRes = await fetchWithAuth('/htx/me/signature', {
+    method: 'POST',
+    body: JSON.stringify({
+      kind,
+      signatureKey: presigned.key,
+    }),
+  });
+  return unwrap<HtxSignatureAssetResult>(commitRes);
+}
+
+export async function htxDeleteMySignatureAsset(
+  kind: HtxSignatureAssetKind,
+): Promise<HtxSignatureAssetResult> {
+  const response = await fetchWithAuth(`/htx/me/signature?kind=${encodeURIComponent(kind)}`, {
+    method: 'DELETE',
+  });
+  return unwrap<HtxSignatureAssetResult>(response);
+}
+
+export type HtxESignDriverPayload = {
+  signerName?: string;
+  signatureBlob?: Blob | File | null;
+  saveAsDefaultSignature?: boolean;
+  useSavedSignature?: boolean;
+  useSavedStamp?: boolean;
+  approveAfterSign?: boolean;
+  enabledServices?: string[];
+  note?: string;
+};
+
+export type HtxESignDriverResponse = HtxDriverDetail & {
+  signed: boolean;
+  approved: boolean;
+  warnings: string[];
+  approvalError: { code: string; message: string } | null;
+  htxSignatureUrl: string | null;
+  htxSignatureSignedUrl: string | null;
+};
+
+export async function htxESignDriverContract(
+  driverId: string,
+  payload: HtxESignDriverPayload,
+): Promise<HtxESignDriverResponse> {
+  let signatureKey: string | undefined;
+  if (payload.signatureBlob) {
+    const file = payload.signatureBlob;
+    const filename = file instanceof File && file.name ? file.name : 'htx-signature.png';
+    const contentType = file.type || 'image/png';
+    const presignRes = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/presign`, {
+      method: 'POST',
+      body: JSON.stringify({
+        filename,
+        contentType,
+        size: file.size || undefined,
+      }),
+    });
+    const presigned = await unwrap<{
+      url: string;
+      key: string;
+      contentType: string;
+    }>(presignRes);
+    await putFileToPresignedUrl(presigned.url, file, presigned.contentType);
+    signatureKey = presigned.key;
+  }
+
+  const body: Record<string, unknown> = {
+    signerName: payload.signerName?.trim() || undefined,
+    signatureKey,
+    saveAsDefaultSignature: Boolean(payload.saveAsDefaultSignature),
+    useSavedSignature: payload.useSavedSignature,
+    useSavedStamp: payload.useSavedStamp,
+    approveAfterSign: Boolean(payload.approveAfterSign),
+    note: payload.note?.trim() || undefined,
+  };
+  if (payload.approveAfterSign && Array.isArray(payload.enabledServices) && payload.enabledServices.length > 0) {
+    body.enabledServices = payload.enabledServices;
+  }
+
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return unwrap<HtxESignDriverResponse>(response);
+}
+
+export async function htxRejectDriverESign(
+  driverId: string,
+  reason: string,
+): Promise<HtxDriverDetail> {
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason: reason.trim() }),
+  });
+  return unwrap<HtxDriverDetail>(response);
 }
 
 export async function htxUploadDriverLinkedContract(
@@ -2395,6 +2543,71 @@ export async function adminDeleteContractTemplate(companyId: string): Promise<vo
   });
 }
 
+export async function adminUploadCompanySignatureAsset(
+  companyId: string,
+  kind: HtxSignatureAssetKind,
+  fileOrBlob: File | Blob,
+  filename?: string,
+): Promise<HtxSignatureAssetResult> {
+  const resolvedName =
+    filename ||
+    (fileOrBlob instanceof File && fileOrBlob.name ? fileOrBlob.name : `${kind}.png`);
+  const contentType = fileOrBlob.type || 'image/png';
+  const presignRes = await fetchWithAuth(`/transport-companies/${companyId}/signature/presign`, {
+    method: 'POST',
+    body: JSON.stringify({
+      kind,
+      filename: resolvedName,
+      contentType,
+      size: fileOrBlob.size || undefined,
+    }),
+  });
+  const presigned = await unwrap<{
+    url: string;
+    key: string;
+    contentType: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, fileOrBlob, presigned.contentType);
+
+  const commitRes = await fetchWithAuth(`/transport-companies/${companyId}/signature`, {
+    method: 'POST',
+    body: JSON.stringify({
+      kind,
+      signatureKey: presigned.key,
+    }),
+  });
+  return unwrap<HtxSignatureAssetResult>(commitRes);
+}
+
+export async function adminDeleteCompanySignatureAsset(
+  companyId: string,
+  kind: HtxSignatureAssetKind,
+): Promise<HtxSignatureAssetResult> {
+  const response = await fetchWithAuth(
+    `/transport-companies/${companyId}/signature?kind=${encodeURIComponent(kind)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+  return unwrap<HtxSignatureAssetResult>(response);
+}
+
+export type AdminDriverContractUrls = {
+  driverId: string;
+  contractPdfUrl: string | null;
+  contractPdfSignedUrl: string | null;
+  contractSignatureUrl: string | null;
+  contractSignatureSignedUrl: string | null;
+};
+
+export async function adminGetDriverContractUrl(
+  driverId: string,
+): Promise<AdminDriverContractUrls> {
+  const response = await fetchWithAuth(`/drivers/admin/${driverId}/contract-url`);
+  return unwrap<AdminDriverContractUrls>(response);
+}
+
 export async function adminUploadDriverLinkedContract(
   driverId: string,
   files: File[],
@@ -2478,7 +2691,66 @@ export type PublicLinkedContractLookupResult = {
   hasSubmittedContract: boolean;
   submittedFileCount: number;
   linkedContractUploadedAt: string | null;
+  htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string;
+  isCurrentHtxElectronicContract?: boolean;
+  hasElectronicContract?: boolean;
+  contractSignedAt?: string | null;
+  htxApprovedAt?: string | null;
+  contractRejectionReason?: string | null;
+  canElectronicSign?: boolean;
   htx: PublicHtxContractTemplate;
+};
+
+export type PublicLinkedESignPreview = {
+  contractNumber: string;
+  signDate: string;
+  linkedHtx: {
+    id: string;
+    name: string;
+    address: string;
+    taxCode: string;
+    representative: string;
+    phone: string;
+    province: string;
+  };
+  driverInfo: {
+    fullName: string;
+    phone: string;
+    licenseNumber: string;
+    plateNumber: string;
+    brand: string;
+    model: string;
+    color: string;
+    year: string | number;
+    seats: number;
+    operatingProvince: string;
+    originalHtxName: string;
+  };
+  platform: {
+    name: string;
+    address: string;
+    taxCode: string;
+  };
+  terms: string[];
+  htxApprovalStatus: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string;
+  isCurrentHtxElectronicContract: boolean;
+  isApproved: boolean;
+  isBanned: boolean;
+  canSign: boolean;
+  contractSignedAt: string | null;
+  htxApprovedAt: string | null;
+  contractRejectionReason: string | null;
+  contractPdfSignedUrl: string | null;
+  htxSignerName: string | null;
+};
+
+export type PublicLinkedESignSubmitResult = {
+  contractNumber: string;
+  contractSignedAt: string;
+  htxApprovalStatus: string;
+  contractPdfUrl: string;
+  contractPdfSignedUrl: string | null;
+  htxName: string;
 };
 
 async function parsePublicApiResponse<T>(response: Response): Promise<T> {
@@ -2560,6 +2832,64 @@ export async function publicSubmitLinkedContract(
     }),
   });
   return parsePublicApiResponse(commitRes);
+}
+
+export async function publicPreviewLinkedESign(
+  phone: string,
+  plateLast4: string,
+): Promise<PublicLinkedESignPreview> {
+  const response = await fetch(`${API_BASE_URL}/htx/public/linked-contract/e-sign/preview`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone: phone.trim(),
+      plateLast4: plateLast4.trim(),
+    }),
+  });
+  return parsePublicApiResponse<PublicLinkedESignPreview>(response);
+}
+
+export async function publicSignLinkedContract(
+  phone: string,
+  plateLast4: string,
+  signatureBlob: Blob | File,
+): Promise<PublicLinkedESignSubmitResult> {
+  const filename =
+    signatureBlob instanceof File && signatureBlob.name
+      ? signatureBlob.name
+      : 'driver-signature.png';
+  const contentType = signatureBlob.type || 'image/png';
+
+  const presignRes = await fetch(`${API_BASE_URL}/htx/public/linked-contract/e-sign/presign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone: phone.trim(),
+      plateLast4: plateLast4.trim(),
+      filename,
+      contentType,
+      size: signatureBlob.size || undefined,
+    }),
+  });
+  const presigned = await parsePublicApiResponse<{
+    url: string;
+    key: string;
+    contentType: string;
+  }>(presignRes);
+
+  await putFileToPresignedUrl(presigned.url, signatureBlob, presigned.contentType);
+
+  const commitRes = await fetch(`${API_BASE_URL}/htx/public/linked-contract/e-sign/submit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone: phone.trim(),
+      plateLast4: plateLast4.trim(),
+      signatureKey: presigned.key,
+      agreed: true,
+    }),
+  });
+  return parsePublicApiResponse<PublicLinkedESignSubmitResult>(commitRes);
 }
 
 export type HtxDriverListResponse = {
