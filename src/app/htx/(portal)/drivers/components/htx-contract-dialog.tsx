@@ -22,6 +22,7 @@ import {
   ExternalLink,
   ShieldCheck,
   PenLine,
+  AlertTriangle,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -133,6 +134,8 @@ export function HtxContractDialog({
   const isPending = status === 'PENDING_HTX';
   const isApproved = status === 'HTX_APPROVED';
   const isRejected = status === 'HTX_REJECTED';
+  const isBanned = Boolean(effective.isBanned);
+  const canActOnPending = isPending && !isBanned;
 
   const handleSign = async () => {
     if (!isConfirmed) {
@@ -361,8 +364,16 @@ export function HtxContractDialog({
             </div>
           )}
 
+          {/* Cảnh báo tài xế bị khóa */}
+          {isBanned && (
+            <div className="rounded-lg border border-red-300 bg-red-50/70 dark:border-red-900/60 dark:bg-red-950/30 p-3 flex items-start gap-2 text-xs text-red-800 dark:text-red-300">
+              <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+              <span>Tài xế đang bị khóa tài khoản nên không thể ký duyệt hoặc từ chối hợp đồng.</span>
+            </div>
+          )}
+
           {/* Khu vực ký điện tử đại diện HTX */}
-          {isPending && !rejectMode && (
+          {canActOnPending && !rejectMode && (
             <div className="rounded-lg border p-4 bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900 space-y-3">
               <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-400 font-semibold text-sm">
                 <ShieldCheck className="h-5 w-5" />
@@ -485,7 +496,7 @@ export function HtxContractDialog({
           )}
 
           {/* Form từ chối */}
-          {isPending && rejectMode && (
+          {canActOnPending && rejectMode && (
             <div className="rounded-lg border p-4 bg-rose-50/40 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900 space-y-2">
               <Label htmlFor="reject-reason" className="text-xs font-semibold text-rose-800 dark:text-rose-400">
                 Lý do từ chối hợp đồng:
@@ -518,7 +529,7 @@ export function HtxContractDialog({
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          {isPending && !rejectMode && (
+          {canActOnPending && !rejectMode && (
             <div className="flex w-full justify-between items-center">
               <Button
                 variant="ghost"
@@ -549,7 +560,7 @@ export function HtxContractDialog({
             </div>
           )}
 
-          {isPending && rejectMode && (
+          {canActOnPending && rejectMode && (
             <div className="flex w-full justify-between items-center">
               <Button variant="ghost" onClick={() => setRejectMode(false)} disabled={isSubmitting}>
                 Quay lại
@@ -565,7 +576,7 @@ export function HtxContractDialog({
             </div>
           )}
 
-          {!isPending && (
+          {!canActOnPending && (
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Đóng
             </Button>

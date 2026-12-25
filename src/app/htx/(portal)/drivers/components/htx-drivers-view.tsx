@@ -455,6 +455,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
   };
 
   const columnCount = isLinkedView ? 7 : 6;
+  const sigAssetBusy = Boolean(uploadingSigKind || deletingSigKind);
 
   const signatureStampBar = (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -499,7 +500,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
             variant="outline"
             size="sm"
             className="h-7 px-2 text-xs gap-1"
-            disabled={uploadingSigKind === 'signature'}
+            disabled={sigAssetBusy}
             onClick={() => {
               setDrawSigHasContent(false);
               setDrawSigDialogOpen(true);
@@ -513,7 +514,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
             variant="outline"
             size="sm"
             className="h-7 px-2 text-xs gap-1"
-            disabled={uploadingSigKind === 'signature'}
+            disabled={sigAssetBusy}
             onClick={() => htxSignatureInputRef.current?.click()}
           >
             {uploadingSigKind === 'signature' ? (
@@ -529,7 +530,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-destructive hover:text-destructive"
-              disabled={deletingSigKind === 'signature'}
+              disabled={sigAssetBusy}
               onClick={() => void handleDeleteHtxSignatureAsset('signature')}
               title="Gỡ chữ ký HTX"
             >
@@ -584,7 +585,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
             variant="outline"
             size="sm"
             className="h-7 px-2 text-xs gap-1"
-            disabled={uploadingSigKind === 'stamp'}
+            disabled={sigAssetBusy}
             onClick={() => htxStampInputRef.current?.click()}
           >
             {uploadingSigKind === 'stamp' ? (
@@ -600,7 +601,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-destructive hover:text-destructive"
-              disabled={deletingSigKind === 'stamp'}
+              disabled={sigAssetBusy}
               onClick={() => void handleDeleteHtxSignatureAsset('stamp')}
               title="Gỡ con dấu HTX"
             >
@@ -994,8 +995,8 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                             setIsContractOpen(true);
                           }}
                         >
-                          <FileText className="h-3.5 w-3.5 shrink-0" />
-                          Ký ICA
+                          <FileSignature className="h-3.5 w-3.5 shrink-0" />
+                          Ký điện tử
                         </Button>
                       ) : d.htxApprovalStatus === 'HTX_APPROVED' ? (
                         <Button
@@ -1008,7 +1009,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                           }}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
-                          Đã ký ICA
+                          Đã ký ĐT
                         </Button>
                       ) : d.htxApprovalStatus === 'HTX_REJECTED' ? (
                         <Badge variant="outline" className="border-red-400 text-red-600 text-xs whitespace-nowrap">

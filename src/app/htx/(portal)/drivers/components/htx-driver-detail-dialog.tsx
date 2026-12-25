@@ -1067,16 +1067,20 @@ export function HtxDriverDetailDialog({
 
                           {!esignRejectOpen ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 text-xs"
-                                disabled={esignSubmitting}
-                                onClick={() => setEsignRejectOpen(true)}
-                              >
-                                Từ chối hợp đồng
-                              </Button>
+                              {approvalState !== 'approved' ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 text-xs"
+                                  disabled={esignSubmitting}
+                                  onClick={() => setEsignRejectOpen(true)}
+                                >
+                                  Từ chối hợp đồng
+                                </Button>
+                              ) : (
+                                <span />
+                              )}
                               <div className="flex flex-wrap items-center gap-2">
                                 <Button
                                   type="button"
