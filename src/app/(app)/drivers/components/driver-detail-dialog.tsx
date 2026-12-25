@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { format } from 'date-fns';
-import { AlertTriangle, CheckCircle2, Send, Undo2, XCircle, Ban, LockOpen, Clock, PlayCircle, PhoneCall, PhoneOff, PhoneForwarded, Bell, StickyNote, Loader2, EyeOff, Eye } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Send, Undo2, XCircle, Ban, LockOpen, Clock, PlayCircle, PhoneCall, PhoneOff, PhoneForwarded, Bell, StickyNote, Loader2, EyeOff, Eye, Handshake } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +18,7 @@ import { driverLacksProvince } from './driver-provinces';
 import { NoProvinceWarning } from './driver-province-warning';
 import { DRIVER_CALL_TYPE_LABEL, DRIVER_CALL_TYPE_ORDER } from '@/lib/cskh-call-labels';
 import {
+  adminGetDriverContractUrl,
   getDriverApprovalHistory,
   getDriverCallHistory,
   recordDriverCall,
@@ -309,6 +310,44 @@ export function DriverCallTimeline({ driverId }: { driverId: string }) {
  * Bản B KHÔNG có: ví, sửa thông tin, duyệt/khoá, tuyến, và KHÔNG có khối CSKH (nội bộ team VIGO).
  */
 export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null; onClose: () => void }) {
+  const { toast } = useToast();
+  const [openingPdf, setOpeningPdf] = React.useState(false);
+
+  const handleOpenContractPdf = async () => {
+    if (!driver || openingPdf) return;
+    setOpeningPdf(true);
+    // Mở tab trống đồng bộ trong sự kiện click để không bị Safari/popup blocker chặn sau await.
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const res = await adminGetDriverContractUrl(driver.id);
+      const raw = driver.contractPdfUrl || '';
+      const url =
+        res.contractPdfSignedUrl ||
+        (raw.startsWith('http') ? raw : raw.startsWith('uploads/') ? getImageUrl(raw) : null);
+      if (url) {
+        if (tab) tab.location.href = url;
+        else window.location.assign(url);
+        return;
+      }
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: 'Không lấy được đường dẫn tải tệp hợp đồng.',
+      });
+    } catch (err: any) {
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    } finally {
+      setOpeningPdf(false);
+    }
+  };
+
   return (
     <Dialog open={!!driver} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="w-[95vw] max-w-2xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
@@ -534,14 +573,60 @@ export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null;
                   </div>
                 </div>
               ) : driver.customTransportCompanyName ? (
-                <div className="flex items-center gap-2">
-                  <p className="text-sm">{driver.customTransportCompanyName}</p>
-                  <Badge variant="outline" className="text-amber-600 border-amber-300">Chưa xác nhận</Badge>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm">{driver.customTransportCompanyName}</p>
+                    {!driver.linkedTransportCompany && !driver.linkedTransportCompanyId && (
+                      <Badge variant="outline" className="text-amber-600 border-amber-300">Chưa xác nhận</Badge>
+                    )}
+                  </div>
+                  {driver.customTransportCompanyPhone && (
+                    <div className="flex items-center gap-1.5">
+                      <Label className="text-xs text-muted-foreground">SĐT liên hệ:</Label>
+                      <p className="text-sm">{driver.customTransportCompanyPhone}</p>
+                    </div>
+                  )}
                 </div>
               ) : driver.isIndependentDriver ? (
                 <Badge variant="secondary">Tài xế độc lập</Badge>
               ) : (
                 <p className="text-sm text-muted-foreground">Chưa cung cấp</p>
+              )}
+              {driver.linkedTransportCompany ? (
+                <div className="rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      <Handshake className="h-3.5 w-3.5" />
+                      HTX liên kết (đang tiếp nhận hồ sơ & quản lý)
+                    </div>
+                    {(driver.linkedContractFiles?.length ?? 0) > 0 ? (
+                      <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400 text-[11px]">
+                        Đã nộp HĐ ({driver.linkedContractFiles!.length} tệp)
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="border-amber-400 text-amber-700 text-[11px]">
+                        Chưa nộp HĐ
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-sm font-medium">{driver.linkedTransportCompany.name}</p>
+                  {(driver.linkedTransportCompany.ownerName || driver.linkedTransportCompany.ownerPhone) && (
+                    <p className="text-xs text-muted-foreground">
+                      Chủ HTX: {driver.linkedTransportCompany.ownerName || 'N/A'}
+                      {driver.linkedTransportCompany.ownerPhone ? ` · ${driver.linkedTransportCompany.ownerPhone}` : ''}
+                    </p>
+                  )}
+                </div>
+              ) : driver.linkedTransportCompanyId ? (
+                <div className="flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 px-3 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                  <Handshake className="h-3.5 w-3.5 shrink-0" />
+                  <span>HTX liên kết: Đã liên kết</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                  <Handshake className="h-3.5 w-3.5 shrink-0" />
+                  <span>HTX liên kết: Chưa có HTX liên kết</span>
+                </div>
               )}
             </div>
 
@@ -578,14 +663,11 @@ export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null;
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      const url = driver.contractPdfUrl!.startsWith('http')
-                        ? driver.contractPdfUrl!
-                        : getImageUrl(driver.contractPdfUrl!);
-                      window.open(url, '_blank');
-                    }}
+                    className="h-7 text-xs gap-1"
+                    disabled={openingPdf}
+                    onClick={() => void handleOpenContractPdf()}
                   >
+                    {openingPdf && <Loader2 className="h-3 w-3 animate-spin" />}
                     Xem PDF
                   </Button>
                 </div>

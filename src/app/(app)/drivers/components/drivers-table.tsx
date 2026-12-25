@@ -28,9 +28,10 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ImageThumbList } from '@/components/ui/image-thumb-list';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, adminUploadDriverLinkedContract, adminDeleteDriverLinkedContract, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
+import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, adminUploadDriverLinkedContract, adminDeleteDriverLinkedContract, adminGetDriverContractUrl, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
 import { MultiSelectComboBox } from '@/components/ui/multi-select-combobox';
 import { DriverIssueBadges } from './driver-issue-badges';
+import { DriverHtxCell } from './driver-htx-cell';
 import { DriversFilterBar, EMPTY_FILTERS, hasAnyFilter, type DriverFilters } from './drivers-filter-bar';
 import { onlineFilterApplies, onlineFilterWarning, onlineStateParam, type OnlineFilterWarning } from './drivers-online-filter';
 import {
@@ -220,6 +221,42 @@ export function DriversTable() {
   const [unsuspendTarget, setUnsuspendTarget] = React.useState<Driver | null>(null);
   const [unsuspendNote, setUnsuspendNote] = React.useState('');
   const [isUnsuspending, setIsUnsuspending] = React.useState(false);
+  const [openingContractPdf, setOpeningContractPdf] = React.useState(false);
+
+  const handleOpenDriverContractPdf = async (driver: Driver) => {
+    if (openingContractPdf) return;
+    setOpeningContractPdf(true);
+    // Mở tab trống đồng bộ trong sự kiện click để không bị Safari/popup blocker chặn sau await.
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const res = await adminGetDriverContractUrl(driver.id);
+      const raw = driver.contractPdfUrl || '';
+      const url =
+        res.contractPdfSignedUrl ||
+        (raw.startsWith('http') ? raw : raw.startsWith('uploads/') ? getImageUrl(raw) : null);
+      if (url) {
+        if (tab) tab.location.href = url;
+        else window.location.assign(url);
+        return;
+      }
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: 'Không lấy được đường dẫn tải tệp hợp đồng.',
+      });
+    } catch (err: any) {
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    } finally {
+      setOpeningContractPdf(false);
+    }
+  };
 
   const SUSPEND_PRESETS: { label: string; minutes: number }[] = [
     { label: '1 giờ', minutes: 60 },
@@ -1024,7 +1061,7 @@ export function DriversTable() {
                   </Button>
                 </TableHead>
                 <TableHead>Phương tiện</TableHead>
-                <TableHead>Đơn vị vận tải</TableHead>
+                <TableHead>Đơn vị vận tải (HTX)</TableHead>
                 <TableHead className="text-right">Số dư ví</TableHead>
                 <TableHead>Khu vực hoạt động</TableHead>
                 {showStatusCol && (
@@ -1144,36 +1181,8 @@ export function DriversTable() {
                         <span className="text-sm text-muted-foreground">{driver.vehicle?.plateNumber || driver.vehicleRegistration?.plateNumber || 'Chưa có'}</span>
                       </div>
                     </TableCell>
-                    <TableCell data-label="Đơn vị vận tải">
-                      <div className="flex flex-col gap-1">
-                        {driver.transportCompany ? (
-                          <span className="text-sm font-medium">{driver.transportCompany.name}</span>
-                        ) : driver.customTransportCompanyName ? (
-                          <div className="flex flex-col gap-0.5">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm">{driver.customTransportCompanyName}</span>
-                              {!driver.linkedTransportCompany && (
-                                <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">Chưa xác nhận</Badge>
-                              )}
-                            </div>
-                            {driver.customTransportCompanyPhone && (
-                              <span className="text-xs text-muted-foreground">{driver.customTransportCompanyPhone}</span>
-                            )}
-                          </div>
-                        ) : driver.isIndependentDriver ? (
-                          <Badge variant="secondary">Tài xế độc lập</Badge>
-                        ) : !driver.linkedTransportCompany ? (
-                          <span className="text-sm text-muted-foreground">Chưa cung cấp</span>
-                        ) : null}
-                        {driver.linkedTransportCompany && (
-                          <div className="flex items-center gap-1 text-xs">
-                            <Badge className="gap-1 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300 font-normal">
-                              <Handshake className="h-3 w-3" />
-                              Liên kết: {driver.linkedTransportCompany.name}
-                            </Badge>
-                          </div>
-                        )}
-                      </div>
+                    <TableCell data-label="Đơn vị vận tải (HTX)">
+                      <DriverHtxCell driver={driver} />
                     </TableCell>
                     <TableCell data-label="Số dư ví" className="text-right tabular-nums whitespace-nowrap">
                       <div className="text-sm">
@@ -2069,7 +2078,9 @@ export function DriversTable() {
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <p className="text-sm">{viewDriver.customTransportCompanyName}</p>
-                    <Badge variant="outline" className="text-amber-600 border-amber-300">Chưa xác nhận</Badge>
+                    {!viewDriver.linkedTransportCompany && !viewDriver.linkedTransportCompanyId && (
+                      <Badge variant="outline" className="text-amber-600 border-amber-300">Chưa xác nhận</Badge>
+                    )}
                   </div>
                   {viewDriver.customTransportCompanyPhone && (
                     <div className="flex items-center gap-1.5">
@@ -2083,7 +2094,7 @@ export function DriversTable() {
               ) : (
                 <p className="text-sm text-muted-foreground">Chưa cung cấp</p>
               )}
-              {viewDriver.linkedTransportCompany && (
+              {viewDriver.linkedTransportCompany ? (
                 <div className="rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
@@ -2221,6 +2232,16 @@ export function DriversTable() {
                     })()}
                   </div>
                 </div>
+              ) : viewDriver.linkedTransportCompanyId ? (
+                <div className="flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50/70 dark:border-indigo-900/60 dark:bg-indigo-950/30 px-3 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                  <Handshake className="h-3.5 w-3.5 shrink-0" />
+                  <span>HTX liên kết: Đã liên kết</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                  <Handshake className="h-3.5 w-3.5 shrink-0" />
+                  <span>HTX liên kết: Chưa có HTX liên kết</span>
+                </div>
               )}
               <div className="flex flex-wrap gap-2 mt-1">
                 {/* Đổi/gán đơn vị vận tải ngay trong dialog chi tiết — mở lại đúng dialog picker
@@ -2239,7 +2260,7 @@ export function DriversTable() {
                   onClick={() => { const d = viewDriver; setViewDriver(null); openAssignLinkedDialog(d); }}
                 >
                   <Handshake className="mr-1.5 h-3.5 w-3.5" />
-                  {viewDriver.linkedTransportCompany ? 'Đổi / Gỡ HTX liên kết' : 'Gán HTX liên kết'}
+                  {viewDriver.linkedTransportCompany || viewDriver.linkedTransportCompanyId ? 'Đổi / Gỡ HTX liên kết' : 'Gán HTX liên kết'}
                 </Button>
               </div>
             </div>
@@ -2280,14 +2301,11 @@ export function DriversTable() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      const url = viewDriver.contractPdfUrl!.startsWith('http')
-                        ? viewDriver.contractPdfUrl!
-                        : getImageUrl(viewDriver.contractPdfUrl!);
-                      window.open(url, '_blank');
-                    }}
+                    className="h-7 text-xs gap-1"
+                    disabled={openingContractPdf}
+                    onClick={() => void handleOpenDriverContractPdf(viewDriver)}
                   >
+                    {openingContractPdf && <Loader2 className="h-3 w-3 animate-spin" />}
                     Xem PDF
                   </Button>
                 </div>

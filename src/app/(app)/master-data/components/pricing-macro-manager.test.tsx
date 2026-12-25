@@ -22,6 +22,7 @@ const deleteRule = vi.fn();
 const bulkDelete = vi.fn();
 const bulkDisable = vi.fn();
 const bandWarnings = vi.fn();
+const getRuleHistory = vi.fn();
 
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }));
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -30,6 +31,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   // Mock trả mảng cho gọn; bọc lại thành trang { items, total, page, limit } như backend.
   const asPage = (r: unknown) => (Array.isArray(r) ? { items: r, total: r.length, page: 1, limit: 50 } : r);
   return {
+    ApiError: actual.ApiError,
     isMacroSearchUnsupported: actual.isMacroSearchUnsupported,
     getPricingMacroRulesPage: async (...a: unknown[]) => asPage(await getRules(...a)),
     searchPricingMacroRules: async (...a: unknown[]) => asPage(await searchRules(...a)),
@@ -43,6 +45,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
     bulkDeletePricingMacroRules: (...a: unknown[]) => bulkDelete(...a),
     bulkDisablePricingMacroRules: (...a: unknown[]) => bulkDisable(...a),
     getPricingMacroBandWarnings: (...a: unknown[]) => bandWarnings(...a),
+    getPricingMacroRuleHistory: (...a: unknown[]) => getRuleHistory(...a),
   };
 });
 
@@ -197,6 +200,7 @@ describe('PricingMacroManager — danh sách', () => {
     bulkDelete.mockReset();
     bulkDisable.mockReset();
     bandWarnings.mockReset().mockResolvedValue({ band: {}, warnings: [] });
+    getRuleHistory.mockReset().mockResolvedValue({ ruleId: 1, items: [], total: 0, wardNames: {} });
   });
 
   it('chỉ luật hai chiều mới có nhãn "2 chiều"; dịch vụ/xe dạng chuẩn hiển thị tiếng Việt', async () => {
@@ -1243,6 +1247,7 @@ describe('PricingMacroManager — thanh «Tìm quy tắc» (thay ô AI)', () => 
     bulkDelete.mockReset();
     bulkDisable.mockReset();
     bandWarnings.mockReset().mockResolvedValue({ band: {}, warnings: [] });
+    getRuleHistory.mockReset().mockResolvedValue({ ruleId: 1, items: [], total: 0, wardNames: {} });
   });
   afterEach(() => {
     window.history.pushState({}, '', '/');
@@ -2125,6 +2130,125 @@ describe('PricingMacroManager — thanh «Tìm quy tắc» (thay ô AI)', () => 
           limit: 50,
           sortBy: 'origin',
           sortOrder: 'ASC',
+        }),
+      );
+    });
+  });
+
+  describe('lịch sử sửa đổi quy tắc (badge, hộp thoại & lọc chỉ rule đã sửa)', () => {
+    it('hiện badge «Đã sửa N lần» + mức giá cũ → mới, bấm vào mở hộp thoại lịch sử chi tiết', async () => {
+      const editedRule = rule({
+        id: 77,
+        adjustmentType: 'DELTA_AMOUNT',
+        adjustmentValue: 50000,
+        editCount: 2,
+        lastEditedAt: '2026-12-16T03:30:00.000Z',
+        lastEditedByName: 'Nguyễn Vận Hành',
+        lastChanges: [{ field: 'adjustmentValue', from: 30000, to: 50000 }],
+      });
+      getRules.mockResolvedValue([editedRule]);
+      getRuleHistory.mockResolvedValue({
+        ruleId: 77,
+        total: 2,
+        wardNames: {},
+        items: [
+          {
+            id: 201,
+            ruleId: 77,
+            action: 'UPDATE',
+            changedByUserId: 'u-1',
+            changedByName: 'Nguyễn Vận Hành',
+            beforeSnapshot: {
+              name: '',
+              isActive: true,
+              priority: 0,
+              serviceType: 'ALL',
+              vehicleType: 'ALL',
+              originProvinceCode: '01',
+              originWardCode: null,
+              destProvinceCode: '33',
+              destWardCode: null,
+              adjustmentType: 'DELTA_AMOUNT',
+              adjustmentValue: 30000,
+              applyPerSeat: true,
+              isBidirectional: false,
+              note: null,
+            },
+            afterSnapshot: {
+              name: '',
+              isActive: true,
+              priority: 0,
+              serviceType: 'ALL',
+              vehicleType: 'ALL',
+              originProvinceCode: '01',
+              originWardCode: null,
+              destProvinceCode: '33',
+              destWardCode: null,
+              adjustmentType: 'DELTA_AMOUNT',
+              adjustmentValue: 50000,
+              applyPerSeat: true,
+              isBidirectional: false,
+              note: null,
+            },
+            changes: [{ field: 'adjustmentValue', from: 30000, to: 50000 }],
+            createdAt: '2026-12-16T03:30:00.000Z',
+          },
+          {
+            id: 200,
+            ruleId: 77,
+            action: 'CREATE',
+            changedByUserId: 'u-1',
+            changedByName: 'Nguyễn Vận Hành',
+            beforeSnapshot: null,
+            afterSnapshot: {
+              name: '',
+              isActive: true,
+              priority: 0,
+              serviceType: 'ALL',
+              vehicleType: 'ALL',
+              originProvinceCode: '01',
+              originWardCode: null,
+              destProvinceCode: '33',
+              destWardCode: null,
+              adjustmentType: 'DELTA_AMOUNT',
+              adjustmentValue: 30000,
+              applyPerSeat: true,
+              isBidirectional: false,
+              note: null,
+            },
+            changes: [],
+            createdAt: '2026-12-15T02:00:00.000Z',
+          },
+        ],
+      });
+
+      render(<PricingMacroManager />);
+      const row = await screen.findByTestId('rule-row-77');
+      const u = ue();
+      const badge = within(row).getByTestId('rule-edited-badge-77');
+      expect(badge).toHaveTextContent('Đã sửa 2 lần');
+      expect(row).toHaveTextContent('+30.000 đ/ghế → +50.000 đ/ghế');
+
+      await u.click(badge);
+      await waitFor(() => expect(getRuleHistory).toHaveBeenCalledWith(77, 100));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('Lịch sử sửa đổi quy tắc #77');
+      expect(await within(dialog).findByTestId('macro-history-item-201')).toHaveTextContent('Nguyễn Vận Hành');
+      expect(within(dialog).getByTestId('macro-history-item-201')).toHaveTextContent('+30.000 đ/ghế');
+      expect(within(dialog).getByTestId('macro-history-item-201')).toHaveTextContent('+50.000 đ/ghế');
+      expect(within(dialog).getByTestId('macro-history-item-200')).toHaveTextContent('Tạo mới');
+    });
+
+    it('tích «Chỉ quy tắc đã từng chỉnh sửa» gọi searchPricingMacroRules với editedOnly: true', async () => {
+      searchRules.mockResolvedValue(pageOf([TWO_WAY], 1));
+      const u = await renderManager();
+
+      await u.click(screen.getByRole('checkbox', { name: 'Chỉ quy tắc đã từng chỉnh sửa' }));
+      await waitFor(() =>
+        expect(searchRules).toHaveBeenLastCalledWith({
+          editedOnly: true,
+          page: 1,
+          limit: 50,
         }),
       );
     });

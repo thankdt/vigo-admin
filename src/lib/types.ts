@@ -121,6 +121,10 @@ export type TransportCompany = {
   contractTemplateUrl?: string | null;
   contractTemplateName?: string | null;
   contractTemplateUpdatedAt?: string | null;
+  htxSignatureUrl?: string | null;
+  htxSignatureSignedUrl?: string | null;
+  htxStampUrl?: string | null;
+  htxStampSignedUrl?: string | null;
   driverCount?: number;
   linkedDriverCount?: number;
   pendingLinkedDriverCount?: number;
@@ -309,11 +313,15 @@ export type DriverEarnings = {
   // "Phân bổ doanh thu" breakdown. Optional with sensible defaults
   // because legacy bookings that completed before
   // 1782000000000-AddBookingEarningsBreakdown don't have these.
+  voucherSettlementMode?: 'COMMISSION_OFFSET' | 'LEGACY_BONUS';
   grossPriceBase?: number;
   discountAmount?: number;
   priceAfterDiscount?: number;
   vatAmount?: number;
   finalPrice?: number;
+  grossCommissionAmount?: number;
+  voucherCommissionOffset?: number;
+  driverDepositReimbursement?: number;
   htxCommission?: number;
   vigoCommission?: number;
   platformIncomeAfterKm?: number;
@@ -326,6 +334,12 @@ export type DriverEarnings = {
   htxTotalReceived?: number;
   vigoTotalReceived?: number;
   htxCommissionRate?: number;
+  bookingCommissionRate?: number;
+  pitRate?: number;
+  vatRate?: number;
+  htxTransportCompanyId?: string | null;
+  htxTransportCompanyName?: string | null;
+  htxAttributionSource?: 'LINKED' | 'DIRECT' | 'NONE';
   htxShareRate?: number;
   vigoShareRate?: number;
   // % hoa hồng CHUẨN áp dụng chuyến này (trước khi trừ mức riêng của tài, nếu
@@ -473,6 +487,28 @@ export type Booking = {
     // Ghi chú CSKH của tài xế (= `Driver.csNote`, nhập ở trang Tài xế). Backend chỉ gắn ở
     // danh sách chuyến admin; additive nên undefined nếu backend chưa deploy.
     csNote?: string | null;
+    transportCompanyId?: string | null;
+    transportCompany?: { id?: string; name?: string } | null;
+    customTransportCompanyName?: string | null;
+    customTransportCompanyPhone?: string | null;
+    isIndependentDriver?: boolean | null;
+    linkedTransportCompanyId?: string | null;
+    linkedTransportCompany?: { id?: string; name?: string } | null;
+  } | null;
+  transportCompany?: {
+    id: string | null;
+    name: string | null;
+    ownerName?: string | null;
+    ownerPhone?: string | null;
+    isCustom?: boolean;
+    isLinked?: boolean;
+  } | null;
+  originalTransportCompany?: {
+    id: string | null;
+    name: string | null;
+    ownerName?: string | null;
+    ownerPhone?: string | null;
+    isCustom?: boolean;
   } | null;
   priceBreakdown?: PriceBreakdown | null;
   driverEarnings?: DriverEarnings;
@@ -1215,6 +1251,56 @@ export type MacroRuleWarning = {
   ruleId: number | null;
 };
 
+export type MacroRuleHistoryAction =
+  | 'CREATE'
+  | 'UPDATE'
+  | 'BULK_CREATE'
+  | 'BULK_DISABLE'
+  | 'DELETE'
+  | 'BULK_DELETE';
+
+export type MacroRuleFieldChange = {
+  field: string;
+  from: string | number | boolean | null;
+  to: string | number | boolean | null;
+};
+
+export type MacroRuleHistorySnapshot = {
+  name: string;
+  isActive: boolean;
+  priority: number;
+  serviceType: string;
+  vehicleType: string;
+  originProvinceCode: string | null;
+  originWardCode: string | null;
+  destProvinceCode: string | null;
+  destWardCode: string | null;
+  adjustmentType: string;
+  adjustmentValue: number;
+  applyPerSeat: boolean;
+  isBidirectional: boolean;
+  note: string | null;
+};
+
+export type PricingMacroRuleHistoryItem = {
+  id: number;
+  ruleId: number;
+  action: MacroRuleHistoryAction;
+  changedByUserId: string | null;
+  changedByName: string | null;
+  beforeSnapshot: MacroRuleHistorySnapshot | null;
+  afterSnapshot: MacroRuleHistorySnapshot | null;
+  changes: MacroRuleFieldChange[];
+  createdAt: string;
+};
+
+export type PricingMacroRuleHistoryResponse = {
+  ruleId: number;
+  items: PricingMacroRuleHistoryItem[];
+  total: number;
+  wardNames: Record<string, string>;
+};
+
 export type PricingMacroRule = {
   id: number;
   name: string;
@@ -1237,6 +1323,11 @@ export type PricingMacroRule = {
   /** Tên phường/xã hoặc điểm đặc biệt (chỉ có trong danh sách phân trang của backend mới). */
   originWardName?: string;
   destWardName?: string;
+  /** Tóm tắt lịch sử sửa đổi (backend mới gắn kèm theo trang; backend cũ không có field này). */
+  editCount?: number;
+  lastEditedAt?: string | null;
+  lastEditedByName?: string | null;
+  lastChanges?: MacroRuleFieldChange[] | null;
 };
 
 /** `GET /pricing/macro-rules?page&limit&search`. */
