@@ -173,7 +173,7 @@ describe('HtxPublicContractSubmitPage', () => {
     await waitFor(() =>
       expect(mockPublicPreviewESign).toHaveBeenCalledWith('0912345678', '2577'),
     );
-    expect(await screen.findByText('HDLK-2026/12B879-DRV111')).toBeInTheDocument();
+    expect(await screen.findByText(/HDLK-2026\/12B879-DRV111/)).toBeInTheDocument();
     expect(screen.getByText('HTX Gốc Ninh Bình')).toBeInTheDocument();
     expect(screen.getByText('1. Điều khoản phạm vi hợp tác.')).toBeInTheDocument();
 
@@ -203,7 +203,6 @@ describe('HtxPublicContractSubmitPage', () => {
     expect(openSpy).toHaveBeenCalledWith(
       'https://r2.example/signed-driver.pdf',
       '_blank',
-      'noopener,noreferrer',
     );
 
     // P1-7: Bấm "Ký lại chữ ký khác" phải mở lại khung ký mà không cần F5
@@ -319,5 +318,45 @@ describe('HtxPublicContractSubmitPage', () => {
       );
     });
     expect(await screen.findByText(/Nộp hợp đồng thành công/i)).toBeInTheDocument();
+  });
+
+  it('hiển thị cảnh báo và ẩn form ký/nộp khi HTX liên kết tạm ngưng hoạt động', async () => {
+    const user = userEvent.setup();
+    mockPublicLookup.mockResolvedValue({
+      ...baseLookup,
+      htx: { ...baseHtx, isActive: false },
+    });
+
+    render(<HtxPublicContractSubmitPage />);
+    await user.type(screen.getByPlaceholderText(/0912345678/i), '0912345678');
+    await user.click(screen.getByRole('button', { name: /Tra cứu hồ sơ/i }));
+
+    expect(await screen.findByText(/hiện đang tạm ngưng hoạt động/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/4 số cuối biển số/i)).not.toBeInTheDocument();
+
+    // Chuyển sang tab bản giấy cũng hiển thị cảnh báo và không cho nộp
+    await user.click(screen.getByRole('tab', { name: /Tải ảnh\/PDF bản giấy/i }));
+    expect(await screen.findByText(/hiện đang tạm ngưng hoạt động/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gửi hợp đồng đã ký/i })).not.toBeInTheDocument();
+  });
+
+  it('ẩn form xác minh biển số thừa khi tài xế đã được duyệt bằng bản giấy (không có HĐ điện tử)', async () => {
+    const user = userEvent.setup();
+    mockPublicLookup.mockResolvedValue({
+      ...baseLookup,
+      isApproved: true,
+      hasSubmittedContract: true,
+      submittedFileCount: 2,
+      htxApprovalStatus: 'NONE',
+      isCurrentHtxElectronicContract: false,
+      hasElectronicContract: false,
+    });
+
+    render(<HtxPublicContractSubmitPage />);
+    await user.type(screen.getByPlaceholderText(/0912345678/i), '0912345678');
+    await user.click(screen.getByRole('button', { name: /Tra cứu hồ sơ/i }));
+
+    expect(await screen.findByText(/Tài khoản của bạn đã được duyệt kích hoạt/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/4 số cuối biển số/i)).not.toBeInTheDocument();
   });
 });

@@ -2676,6 +2676,7 @@ export async function adminDeleteDriverLinkedContract(
 export type PublicHtxContractTemplate = {
   id: string;
   name: string;
+  isActive?: boolean;
   htxHotline: string | null;
   contractTemplateUrl: string | null;
   contractTemplateName: string | null;
@@ -2707,6 +2708,7 @@ export type PublicLinkedESignPreview = {
   linkedHtx: {
     id: string;
     name: string;
+    isActive?: boolean;
     address: string;
     taxCode: string;
     representative: string;

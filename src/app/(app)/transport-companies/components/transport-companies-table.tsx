@@ -972,7 +972,7 @@ export function TransportCompaniesTable() {
                             variant="outline"
                             size="sm"
                             className="h-6 px-2 text-xs gap-1"
-                            disabled={uploadingAssetKind === 'signature'}
+                            disabled={Boolean(uploadingAssetKind || deletingAssetKind)}
                             onClick={() => adminSigInputRef.current?.click()}
                           >
                             {uploadingAssetKind === 'signature' ? (
@@ -988,7 +988,7 @@ export function TransportCompaniesTable() {
                               variant="ghost"
                               size="icon"
                               className="h-6 w-6 text-destructive hover:text-destructive"
-                              disabled={deletingAssetKind === 'signature'}
+                              disabled={Boolean(uploadingAssetKind || deletingAssetKind)}
                               onClick={async () => {
                                 const targetId = editingId;
                                 if (!targetId) return;
@@ -1080,7 +1080,7 @@ export function TransportCompaniesTable() {
                             variant="outline"
                             size="sm"
                             className="h-6 px-2 text-xs gap-1"
-                            disabled={uploadingAssetKind === 'stamp'}
+                            disabled={Boolean(uploadingAssetKind || deletingAssetKind)}
                             onClick={() => adminStampInputRef.current?.click()}
                           >
                             {uploadingAssetKind === 'stamp' ? (
@@ -1096,7 +1096,7 @@ export function TransportCompaniesTable() {
                               variant="ghost"
                               size="icon"
                               className="h-6 w-6 text-destructive hover:text-destructive"
-                              disabled={deletingAssetKind === 'stamp'}
+                              disabled={Boolean(uploadingAssetKind || deletingAssetKind)}
                               onClick={async () => {
                                 const targetId = editingId;
                                 if (!targetId) return;

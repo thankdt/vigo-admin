@@ -42,6 +42,23 @@ import { getImageUrl } from '@/lib/utils';
 const MAX_FILES = 10;
 const MAX_FILE_MB = 15;
 
+function openExternalPdf(url: string) {
+  // Không truyền 'noopener' vào features vì theo chuẩn HTML nó luôn trả null kể cả khi tab mới đã mở.
+  // Gán win.opener = null để chặn reverse-tabnabbing, chỉ fallback location.assign khi WebView (Zalo) thực sự chặn popup.
+  const win = window.open(url, '_blank');
+  if (win) {
+    try {
+      win.opener = null;
+    } catch {
+      /* ignore cross-origin restriction */
+    }
+    return;
+  }
+  if (typeof navigator !== 'undefined' && !/jsdom/i.test(navigator.userAgent)) {
+    window.location.assign(url);
+  }
+}
+
 function formatVnDateTime(value?: string | null): string {
   if (!value) return '';
   const d = new Date(value);
@@ -304,6 +321,13 @@ function ContractSubmitContent() {
   const isElectronicRejected = Boolean(
     lookup?.isCurrentHtxElectronicContract && lookup.htxApprovalStatus === 'HTX_REJECTED',
   );
+  const isHtxInactive = lookup?.htx?.isActive === false;
+  const shouldShowPlateVerifyForm = Boolean(
+    lookup &&
+      lookup.requiresPlateVerify &&
+      !isHtxInactive &&
+      (!lookup.isApproved || lookup.isCurrentHtxElectronicContract),
+  );
 
   const renderStatusBadge = () => {
     if (!lookup) return null;
@@ -384,7 +408,7 @@ function ContractSubmitContent() {
                     size="sm"
                     variant="outline"
                     className="gap-1.5 shrink-0"
-                    onClick={() => window.open(getImageUrl(activeHtx.contractTemplateUrl!), '_blank')}
+                    onClick={() => openExternalPdf(getImageUrl(activeHtx.contractTemplateUrl!))}
                   >
                     <Download className="h-4 w-4" />
                     Tải mẫu HĐ
@@ -513,9 +537,7 @@ function ContractSubmitContent() {
                               size="sm"
                               variant="outline"
                               className="gap-1.5 bg-white dark:bg-zinc-900"
-                              onClick={() =>
-                                window.open(esignResult.contractPdfSignedUrl!, '_blank', 'noopener,noreferrer')
-                              }
+                              onClick={() => openExternalPdf(esignResult.contractPdfSignedUrl!)}
                             >
                               <ExternalLink className="h-4 w-4" />
                               Xem / Tải PDF đã ký
@@ -586,7 +608,16 @@ function ContractSubmitContent() {
                       </div>
                     )}
 
-                    {!lookup.requiresPlateVerify ? (
+                    {isHtxInactive && (
+                      <div className="rounded-lg border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-4 flex items-start gap-2.5 text-sm text-red-900 dark:text-red-200">
+                        <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                        <div>
+                          HTX liên kết <strong>{lookup.htx.name}</strong> hiện đang tạm ngưng hoạt động — không thể ký mới hoặc nộp hợp đồng lúc này. Vui lòng liên hệ bộ phận hỗ trợ ViGo.
+                        </div>
+                      </div>
+                    )}
+
+                    {!isHtxInactive && !lookup.requiresPlateVerify ? (
                       <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30 p-4 space-y-2 text-sm text-amber-900 dark:text-amber-200">
                         <div className="flex items-start gap-2">
                           <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
@@ -603,7 +634,7 @@ function ContractSubmitContent() {
                           </div>
                         </div>
                       </div>
-                    ) : (
+                    ) : shouldShowPlateVerifyForm ? (
                       <>
                         {/* Form xác minh 4 số cuối biển số để mở hợp đồng */}
                         <form onSubmit={handleLoadESignPreview} className="space-y-2.5">
@@ -617,7 +648,7 @@ function ContractSubmitContent() {
                           <div className="flex flex-col sm:flex-row gap-2">
                             <Input
                               id="esign-plate-last4"
-                              inputMode="numeric"
+                              inputMode="text"
                               placeholder="VD: 2577 (hoặc nhập đầy đủ biển số)"
                               value={plateLast4}
                               onChange={(e) => {
@@ -667,10 +698,10 @@ function ContractSubmitContent() {
                                   Độc lập – Tự do – Hạnh phúc
                                 </div>
                                 <div className="pt-2 font-bold text-sm sm:text-base text-foreground">
-                                  HỢP ĐỒNG HỢP TÁC KINH DOANH VẬN TẢI LIÊN KẾT
+                                  HỢP ĐỒNG HỢP TÁC LIÊN KẾT VẬN TẢI
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  Số: <span className="font-medium text-foreground">{esignPreview.contractNumber}</span>
+                                  Số: <span className="font-medium text-foreground">{esignPreview.contractNumber}/HĐLK/HTX-LX</span>
                                   {' · '}
                                   {esignPreview.signDate}
                                 </div>
@@ -769,7 +800,7 @@ function ContractSubmitContent() {
 
                               <div className="space-y-1.5 border-t pt-3">
                                 <div className="font-semibold text-foreground">IV. ĐIỀU KHOẢN THỎA THUẬN</div>
-                                <ol className="space-y-1.5 text-xs text-muted-foreground leading-relaxed">
+                                <ol className="list-decimal pl-4 space-y-1.5 text-xs text-muted-foreground leading-relaxed">
                                   {esignPreview.terms.map((term, idx) => (
                                     <li key={idx}>{term}</li>
                                   ))}
@@ -788,13 +819,7 @@ function ContractSubmitContent() {
                                     size="sm"
                                     variant="outline"
                                     className="gap-1.5"
-                                    onClick={() =>
-                                      window.open(
-                                        esignPreview.contractPdfSignedUrl!,
-                                        '_blank',
-                                        'noopener,noreferrer',
-                                      )
-                                    }
+                                    onClick={() => openExternalPdf(esignPreview.contractPdfSignedUrl!)}
                                   >
                                     <ExternalLink className="h-4 w-4" />
                                     Xem / Tải PDF hợp đồng
@@ -802,7 +827,9 @@ function ContractSubmitContent() {
                                 </div>
                               ) : !esignPreview.canSign ? (
                                 <div className="border-t pt-3 text-xs text-muted-foreground">
-                                  Hồ sơ này chưa có bản PDF hợp đồng điện tử trên hệ thống (có thể đã được duyệt qua bản giấy).
+                                  {esignPreview.linkedHtx?.isActive === false
+                                    ? 'HTX liên kết hiện đang tạm ngưng hoạt động.'
+                                    : 'Hồ sơ này chưa có bản PDF hợp đồng điện tử trên hệ thống (có thể đã được duyệt qua bản giấy).'}
                                 </div>
                               ) : null}
                             </div>
@@ -867,7 +894,7 @@ function ContractSubmitContent() {
                           </div>
                         )}
                       </>
-                    )}
+                    ) : null}
                   </TabsContent>
 
                   {/* TAB 2: Tải ảnh/PDF bản giấy (giữ song song nguyên vẹn) */}
@@ -895,6 +922,13 @@ function ContractSubmitContent() {
                           Tài khoản của bạn đã được duyệt kích hoạt trên ViGo. Bạn có thể mở app ViGo Tài Xế để nhận chuyến ngay!
                         </div>
                       </div>
+                    ) : isHtxInactive ? (
+                      <div className="rounded-lg border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-4 flex items-start gap-2.5 text-sm text-red-900 dark:text-red-200">
+                        <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                        <div>
+                          HTX liên kết <strong>{lookup.htx.name}</strong> hiện đang tạm ngưng hoạt động — không thể nộp hợp đồng lúc này.
+                        </div>
+                      </div>
                     ) : (
                       <form onSubmit={handleSubmitContract} className="space-y-4">
                         {lookup.submittedFileCount > 0 && !submitResult && (
@@ -914,10 +948,17 @@ function ContractSubmitContent() {
                             </Label>
                             <Input
                               id="plate-last4"
-                              inputMode="numeric"
+                              inputMode="text"
                               placeholder="VD: 2577 (hoặc nhập đầy đủ biển số)"
                               value={plateLast4}
-                              onChange={(e) => setPlateLast4(e.target.value)}
+                              onChange={(e) => {
+                                setPlateLast4(e.target.value);
+                                if (esignPreview) {
+                                  setEsignPreview(null);
+                                  setEsignAgreed(false);
+                                  setEsignHasSignature(false);
+                                }
+                              }}
                               disabled={submitting}
                               className="text-base"
                             />

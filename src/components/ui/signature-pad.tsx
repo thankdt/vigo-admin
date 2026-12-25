@@ -51,6 +51,7 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
     const initializedRef = React.useRef(false);
     const dprRef = React.useRef(1);
     const isDrawingRef = React.useRef(false);
+    const activePointerIdRef = React.useRef<number | null>(null);
     const capturedPointerIdRef = React.useRef<number | null>(null);
     const lastPointRef = React.useRef<{ x: number; y: number } | null>(null);
     const strokeDistanceRef = React.useRef(0);
@@ -144,6 +145,8 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
     const clear = React.useCallback(() => {
       const canvas = canvasRef.current;
       isDrawingRef.current = false;
+      activePointerIdRef.current = null;
+      capturedPointerIdRef.current = null;
       lastPointRef.current = null;
       strokeDistanceRef.current = 0;
       if (canvas) {
@@ -210,6 +213,7 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
 
     const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (disabled) return;
+      if (isDrawingRef.current) return;
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -229,6 +233,7 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
 
       const pt = getPoint(e);
       isDrawingRef.current = true;
+      activePointerIdRef.current = e.pointerId;
       lastPointRef.current = pt;
       ctx.beginPath();
       ctx.moveTo(pt.x, pt.y);
@@ -236,6 +241,7 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
 
     const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (!isDrawingRef.current || disabled) return;
+      if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -267,7 +273,9 @@ export const SignaturePad = React.forwardRef<SignaturePadHandle, SignaturePadPro
 
     const finishDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
       if (!isDrawingRef.current) return;
+      if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
       isDrawingRef.current = false;
+      activePointerIdRef.current = null;
       lastPointRef.current = null;
       const canvas = canvasRef.current;
       if (canvas && capturedPointerIdRef.current === e.pointerId) {
