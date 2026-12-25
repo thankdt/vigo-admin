@@ -155,4 +155,22 @@ describe('DriverHtxCell', () => {
     expect(screen.getByText('Chưa cung cấp')).toBeInTheDocument();
     expect(screen.getByText('Chưa có HTX liên kết')).toBeInTheDocument();
   });
+
+  it('chế độ compact hiển thị đủ HTX gốc + HTX liên kết nhưng ẩn SĐT tự khai để gọn trong bảng chuyến', () => {
+    render(
+      <DriverHtxCell
+        compact
+        driver={{
+          customTransportCompanyName: 'HTX Tự Khai Gọn',
+          customTransportCompanyPhone: '0988777666',
+          linkedTransportCompany: { id: 'tc-lk', name: 'HTX Anh Minh' },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Thuộc HTX:')).toBeInTheDocument();
+    expect(screen.getByText('HTX Tự Khai Gọn')).toBeInTheDocument();
+    expect(screen.queryByText('0988777666')).not.toBeInTheDocument();
+    expect(screen.getByText('HTX liên kết: HTX Anh Minh')).toBeInTheDocument();
+  });
 });

@@ -46,6 +46,7 @@ import { Switch } from '@/components/ui/switch';
 import { rowIsBeforePhase } from '../../crm-queue/queue-tabs';
 import { Label } from '@/components/ui/label';
 import { MacroRuleBadge, MacroRuleQuickEditDialog } from './macro-rule-quick-edit-dialog';
+import { DriverHtxCell } from '../../drivers/components/driver-htx-cell';
 
 
 const paymentMethodMap: Record<string, string> = {
@@ -1438,6 +1439,7 @@ export function BookingDetail({ bookingId, onClose, onDuplicate, onCallRecorded,
                         <span className="text-muted-foreground">{booking.driver?.user?.phone ?? booking.driver?.phone ?? 'N/A'}</span>
                         <DriverAlertBadges driver={booking.driver} />
                       </div>
+                      {booking.driver && <DriverHtxCell driver={booking.driver} compact />}
                       <div className="text-xs text-muted-foreground mt-1 pt-1 border-t border-border/60">
                         <span className="font-medium text-foreground/80">Thời gian nhận:</span>{' '}
                         <span className="font-mono font-medium text-foreground">

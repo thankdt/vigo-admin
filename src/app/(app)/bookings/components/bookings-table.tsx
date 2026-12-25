@@ -69,6 +69,7 @@ import { GEO_FILTER_ALL, geoFilterParams, legacyRouteFilterOptions, provinceFilt
 import { CreateBookingDialog } from './create-booking-dialog';
 import { ZaloPassConfigDialog } from './zalo-pass-config-dialog';
 import { DriverCommitmentBadge } from './driver-commitment-badge';
+import { DriverHtxCell } from '../../drivers/components/driver-htx-cell';
 import { bookingToDraft, type BookingDraft } from './duplicate-utils';
 import type { AdminCreatedTripFilter, Booking, BookingStatus, CustomerCallFilter, DuplicateTripFilter, Driver, TestTripFilter } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
@@ -1227,6 +1228,7 @@ export function BookingsTable({ agentOnly }: { agentOnly?: boolean } = {}) {
                             <span className='text-sm text-muted-foreground'>{booking.driver.user?.phone ?? booking.driver.phone ?? 'N/A'}</span>
                             <DriverAlertBadges driver={booking.driver} />
                           </div>
+                          <DriverHtxCell driver={booking.driver} compact />
                         </div>
                       ) : (
                         <span className='text-sm text-muted-foreground'>N/A</span>
