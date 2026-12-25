@@ -13,13 +13,31 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { Loader2, FileText, CheckCircle2, XCircle, ExternalLink, ShieldCheck } from 'lucide-react';
+import { SignaturePad, type SignaturePadHandle } from '@/components/ui/signature-pad';
+import {
+  Loader2,
+  FileText,
+  CheckCircle2,
+  XCircle,
+  ExternalLink,
+  ShieldCheck,
+  PenLine,
+} from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { htxSignContract, htxRejectContract, type HtxDriverRow } from '@/lib/api';
+import {
+  htxESignDriverContract,
+  htxGetDriverDetail,
+  htxRejectDriverESign,
+  type HtxDriverDetail,
+  type HtxDriverRow,
+} from '@/lib/api';
+import type { TransportCompany } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
 
 interface HtxContractDialogProps {
   driver: HtxDriverRow | null;
+  company?: TransportCompany | null;
+  onCompanyUpdated?: (partial: Partial<TransportCompany>) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
@@ -27,29 +45,91 @@ interface HtxContractDialogProps {
 
 export function HtxContractDialog({
   driver,
+  company,
+  onCompanyUpdated,
   open,
   onOpenChange,
   onSuccess,
 }: HtxContractDialogProps) {
   const { toast } = useToast();
+  const [detail, setDetail] = React.useState<HtxDriverDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = React.useState(false);
+
+  const hasSavedSig = Boolean(company?.htxSignatureSignedUrl || company?.htxSignatureUrl);
+  const hasSavedStamp = Boolean(company?.htxStampSignedUrl || company?.htxStampUrl);
+
   const [signerName, setSignerName] = React.useState('');
+  const [signerTouched, setSignerTouched] = React.useState(false);
+  const [signMode, setSignMode] = React.useState<'saved' | 'draw'>(hasSavedSig ? 'saved' : 'draw');
+  const [modeTouched, setModeTouched] = React.useState(false);
+  const [saveAsDefault, setSaveAsDefault] = React.useState(false);
+  const [useSavedStamp, setUseSavedStamp] = React.useState(hasSavedStamp);
+  const [stampTouched, setStampTouched] = React.useState(false);
+  const [hasDrawn, setHasDrawn] = React.useState(false);
   const [isConfirmed, setIsConfirmed] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [rejectMode, setRejectMode] = React.useState(false);
   const [rejectReason, setRejectReason] = React.useState('');
+  const padRef = React.useRef<SignaturePadHandle | null>(null);
+
+  const driverId = driver?.id ?? null;
 
   React.useEffect(() => {
-    if (open) {
-      setSignerName('');
-      setIsConfirmed(false);
-      setRejectMode(false);
-      setRejectReason('');
+    if (!open || !driverId) {
+      setDetail(null);
+      setSignerTouched(false);
+      setModeTouched(false);
+      setStampTouched(false);
+      return;
     }
-  }, [open]);
+    setSignerName(company?.ownerName ?? '');
+    setSignerTouched(false);
+    setSignMode(hasSavedSig ? 'saved' : 'draw');
+    setModeTouched(false);
+    setSaveAsDefault(false);
+    setUseSavedStamp(hasSavedStamp);
+    setStampTouched(false);
+    setHasDrawn(false);
+    setIsConfirmed(false);
+    setRejectMode(false);
+    setRejectReason('');
+
+    if (typeof htxGetDriverDetail !== 'function') return;
+    let cancelled = false;
+    setLoadingDetail(true);
+    htxGetDriverDetail(driverId)
+      .then((res) => {
+        if (!cancelled) setDetail(res);
+      })
+      .catch(() => {
+        /* fallback to row data */
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDetail(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, driverId]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    if (!signerTouched && company?.ownerName) {
+      setSignerName(company.ownerName);
+    }
+    if (!modeTouched) {
+      setSignMode(hasSavedSig ? 'saved' : 'draw');
+    }
+    if (!stampTouched) {
+      setUseSavedStamp(hasSavedStamp);
+    }
+  }, [open, company?.ownerName, hasSavedSig, hasSavedStamp, signerTouched, modeTouched, stampTouched]);
 
   if (!driver) return null;
 
-  const status = driver.htxApprovalStatus || 'NONE';
+  const effective = detail ?? driver;
+  const status = effective.htxApprovalStatus || 'NONE';
   const isPending = status === 'PENDING_HTX';
   const isApproved = status === 'HTX_APPROVED';
   const isRejected = status === 'HTX_REJECTED';
@@ -63,16 +143,44 @@ export function HtxContractDialog({
       });
       return;
     }
+    if (signMode === 'saved' && !hasSavedSig) {
+      toast({
+        variant: 'destructive',
+        title: 'Chưa có chữ ký đã lưu',
+        description: 'Vui lòng chuyển sang "Vẽ chữ ký trực tiếp" hoặc tải chữ ký HTX lên trước.',
+      });
+      return;
+    }
+    if (signMode === 'draw' && (!padRef.current || padRef.current.isEmpty())) {
+      toast({
+        variant: 'destructive',
+        title: 'Chưa có chữ ký',
+        description: 'Vui lòng vẽ chữ ký đại diện HTX rõ nét vào khung trước khi ký.',
+      });
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      await htxSignContract(driver.id, {
+      const signatureBlob =
+        signMode === 'draw' && padRef.current ? await padRef.current.toPngBlob() : null;
+      const res = await htxESignDriverContract(driver.id, {
         signerName: signerName.trim() || undefined,
-        method: 'ICA_DIGITAL_SIGNATURE',
+        signatureBlob,
+        saveAsDefaultSignature: signMode === 'draw' && Boolean(signatureBlob) && saveAsDefault,
+        useSavedSignature: signMode === 'saved',
+        useSavedStamp: useSavedStamp && hasSavedStamp,
+        approveAfterSign: false,
       });
+      if (res.htxSignatureUrl && (saveAsDefault || !company?.htxSignatureUrl)) {
+        onCompanyUpdated?.({
+          htxSignatureUrl: res.htxSignatureUrl,
+          htxSignatureSignedUrl: res.htxSignatureSignedUrl,
+        });
+      }
       toast({
-        title: 'Ký điện tử (ICA) thành công',
-        description: `Đã ký duyệt hợp đồng cho tài xế ${driver.fullName ?? driver.phone}. Hồ sơ đang chờ Vigo duyệt cuối cùng.`,
+        title: 'Ký điện tử thành công',
+        description: `Đã ký duyệt hợp đồng cho tài xế ${driver.fullName ?? driver.phone}.`,
       });
       onSuccess();
       onOpenChange(false);
@@ -80,7 +188,7 @@ export function HtxContractDialog({
       toast({
         variant: 'destructive',
         title: 'Ký điện tử thất bại',
-        description: err.message,
+        description: err?.message || 'Vui lòng thử lại.',
       });
     } finally {
       setIsSubmitting(false);
@@ -99,7 +207,7 @@ export function HtxContractDialog({
 
     setIsSubmitting(true);
     try {
-      await htxRejectContract(driver.id, rejectReason.trim());
+      await htxRejectDriverESign(driver.id, rejectReason.trim());
       toast({
         title: 'Đã từ chối hợp đồng',
         description: `Đã từ chối hợp đồng của tài xế ${driver.fullName ?? driver.phone}.`,
@@ -110,32 +218,36 @@ export function HtxContractDialog({
       toast({
         variant: 'destructive',
         title: 'Từ chối thất bại',
-        description: err.message,
+        description: err?.message || 'Vui lòng thử lại.',
       });
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const pdfUrl = driver.contractPdfUrl
-    ? (driver.contractPdfUrl.startsWith('http')
-        ? driver.contractPdfUrl
-        : getImageUrl(driver.contractPdfUrl))
-    : null;
+  const pdfUrl =
+    effective.contractPdfSignedUrl ||
+    (effective.contractPdfUrl && effective.contractPdfUrl.startsWith('http')
+      ? effective.contractPdfUrl
+      : effective.contractPdfUrl?.startsWith('uploads/')
+        ? getImageUrl(effective.contractPdfUrl)
+        : null);
 
-  const sigUrl = driver.contractSignatureUrl
-    ? (driver.contractSignatureUrl.startsWith('http')
-        ? driver.contractSignatureUrl
-        : getImageUrl(driver.contractSignatureUrl))
-    : null;
+  const sigUrl =
+    effective.contractSignatureSignedUrl ||
+    (effective.contractSignatureUrl && effective.contractSignatureUrl.startsWith('http')
+      ? effective.contractSignatureUrl
+      : effective.contractSignatureUrl?.startsWith('uploads/')
+        ? getImageUrl(effective.contractSignatureUrl)
+        : null);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={(next) => { if (!isSubmitting) onOpenChange(next); }}>
+      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <FileText className="h-5 w-5 text-primary" />
-            Hợp Đồng HTX & Ký Điện Tử ICA
+            Hợp Đồng HTX & Ký Điện Tử
           </DialogTitle>
         </DialogHeader>
 
@@ -144,18 +256,18 @@ export function HtxContractDialog({
           <div className="rounded-lg border p-4 bg-muted/40 space-y-2">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-semibold text-base">{driver.fullName ?? 'Tài xế'}</h3>
-                <p className="text-sm text-muted-foreground">SĐT: {driver.phone ?? '—'}</p>
+                <h3 className="font-semibold text-base">{effective.fullName ?? 'Tài xế'}</h3>
+                <p className="text-sm text-muted-foreground">SĐT: {effective.phone ?? '—'}</p>
               </div>
               <div>
                 {isPending && (
                   <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
-                    Chờ HTX ký ICA
+                    Chờ HTX ký ĐT
                   </Badge>
                 )}
                 {isApproved && (
                   <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400 flex items-center gap-1">
-                    <CheckCircle2 className="h-3 w-3" /> HTX đã ký ICA
+                    <CheckCircle2 className="h-3 w-3" /> HTX đã ký ĐT
                   </Badge>
                 )}
                 {isRejected && (
@@ -171,19 +283,42 @@ export function HtxContractDialog({
 
             <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground pt-2 border-t">
               <div>
-                Biển số xe: <span className="font-medium text-foreground">{driver.vehicleRegistration?.plateNumber ?? 'Chưa đăng ký'}</span>
+                Biển số xe:{' '}
+                <span className="font-medium text-foreground">
+                  {effective.vehicleRegistration?.plateNumber ?? 'Chưa đăng ký'}
+                </span>
               </div>
               <div>
-                Hãng / Mẫu: <span className="font-medium text-foreground">{driver.vehicleRegistration?.brand ?? ''} {driver.vehicleRegistration?.model ?? ''}</span>
+                Hãng / Mẫu:{' '}
+                <span className="font-medium text-foreground">
+                  {effective.vehicleRegistration?.brand ?? ''} {effective.vehicleRegistration?.model ?? ''}
+                </span>
               </div>
               <div>
-                Số ghế: <span className="font-medium text-foreground">{driver.vehicleRegistration?.seats ?? '—'} chỗ</span>
+                Số ghế:{' '}
+                <span className="font-medium text-foreground">
+                  {effective.vehicleRegistration?.seats ?? '—'} chỗ
+                </span>
               </div>
               <div>
-                Ngày gửi: <span className="font-medium text-foreground">{driver.contractSignedAt ? new Date(driver.contractSignedAt).toLocaleDateString('vi-VN') : '—'}</span>
+                Ngày gửi:{' '}
+                <span className="font-medium text-foreground">
+                  {effective.contractSignedAt
+                    ? new Date(effective.contractSignedAt).toLocaleDateString('vi-VN', {
+                        timeZone: 'Asia/Ho_Chi_Minh',
+                      })
+                    : '—'}
+                </span>
               </div>
             </div>
           </div>
+
+          {loadingDetail && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Đang tải bản xem trước hợp đồng & chữ ký…
+            </div>
+          )}
 
           {/* Chữ ký của tài xế */}
           {sigUrl && (
@@ -191,7 +326,8 @@ export function HtxContractDialog({
               <span className="text-xs font-semibold text-muted-foreground uppercase">
                 Chữ ký tay của Lái xe:
               </span>
-              <div className="h-20 bg-white dark:bg-zinc-900 rounded border flex items-center justify-center p-1">
+              <div className="h-20 bg-white rounded border flex items-center justify-center p-1">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={sigUrl}
                   alt="Chữ ký tài xế"
@@ -203,19 +339,21 @@ export function HtxContractDialog({
 
           {/* File PDF Hợp đồng */}
           {pdfUrl && (
-            <div className="rounded-lg border p-4 bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900 flex items-center justify-between">
+            <div className="rounded-lg border p-4 bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <FileText className="h-8 w-8 text-blue-600" />
+                <FileText className="h-8 w-8 text-blue-600 shrink-0" />
                 <div>
                   <div className="text-sm font-semibold">Văn bản Hợp đồng Hợp tác Kinh doanh</div>
-                  <div className="text-xs text-muted-foreground">Định dạng PDF chuẩn hoá đã tích hợp chữ ký điện tử</div>
+                  <div className="text-xs text-muted-foreground">
+                    Định dạng PDF chuẩn hoá đã tích hợp chữ ký điện tử
+                  </div>
                 </div>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="gap-1.5"
-                onClick={() => window.open(pdfUrl, '_blank')}
+                className="gap-1.5 shrink-0"
+                onClick={() => window.open(pdfUrl, '_blank', 'noopener,noreferrer')}
               >
                 <ExternalLink className="h-4 w-4" />
                 Xem PDF
@@ -223,12 +361,12 @@ export function HtxContractDialog({
             </div>
           )}
 
-          {/* Khu vực ký điện tử ICA (chỉ hiển thị khi đang chờ HTX ký) */}
+          {/* Khu vực ký điện tử đại diện HTX */}
           {isPending && !rejectMode && (
             <div className="rounded-lg border p-4 bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900 space-y-3">
               <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-400 font-semibold text-sm">
                 <ShieldCheck className="h-5 w-5" />
-                Ký Số Điện Tử (ICA) Đại Diện HTX
+                Ký Điện Tử Đại Diện HTX
               </div>
 
               <div className="space-y-1.5">
@@ -239,9 +377,98 @@ export function HtxContractDialog({
                   id="signer-name"
                   placeholder="Nhập họ tên Chủ nhiệm / Người đại diện HTX"
                   value={signerName}
-                  onChange={(e) => setSignerName(e.target.value)}
+                  onChange={(e) => {
+                    setSignerTouched(true);
+                    setSignerName(e.target.value);
+                  }}
                   className="bg-white dark:bg-zinc-900"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={signMode === 'saved' ? 'default' : 'outline'}
+                    className="h-8 text-xs gap-1.5"
+                    disabled={!hasSavedSig || isSubmitting}
+                    onClick={() => {
+                      setModeTouched(true);
+                      setHasDrawn(false);
+                      setSignMode('saved');
+                    }}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Dùng chữ ký đã lưu
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={signMode === 'draw' ? 'default' : 'outline'}
+                    className="h-8 text-xs gap-1.5"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setModeTouched(true);
+                      setHasDrawn(false);
+                      setSignMode('draw');
+                    }}
+                  >
+                    <PenLine className="h-3.5 w-3.5" />
+                    Vẽ chữ ký trực tiếp
+                  </Button>
+                </div>
+
+                {signMode === 'saved' && hasSavedSig ? (
+                  <div className="h-20 bg-white rounded border flex items-center justify-center p-1">
+                    {company?.htxSignatureSignedUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={company.htxSignatureSignedUrl}
+                        alt="Chữ ký HTX đã lưu"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-xs text-slate-500">Chữ ký HTX đã lưu</span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <SignaturePad
+                      ref={padRef}
+                      disabled={isSubmitting}
+                      onChange={setHasDrawn}
+                      height={140}
+                      ariaLabel="Khung vẽ chữ ký đại diện HTX"
+                    />
+                    <div className="flex items-center space-x-2">
+                      <Checkbox
+                        id="contract-dialog-save-sig"
+                        checked={saveAsDefault}
+                        onCheckedChange={(c) => setSaveAsDefault(c === true)}
+                      />
+                      <Label htmlFor="contract-dialog-save-sig" className="text-xs font-normal cursor-pointer">
+                        Lưu làm chữ ký mặc định của HTX
+                      </Label>
+                    </div>
+                  </div>
+                )}
+
+                {hasSavedStamp && (
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="contract-dialog-stamp"
+                      checked={useSavedStamp}
+                      onCheckedChange={(c) => {
+                        setStampTouched(true);
+                        setUseSavedStamp(c === true);
+                      }}
+                    />
+                    <Label htmlFor="contract-dialog-stamp" className="text-xs font-normal cursor-pointer">
+                      Đính kèm con dấu đỏ đã lưu của HTX
+                    </Label>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-start space-x-2 pt-2">
@@ -251,7 +478,7 @@ export function HtxContractDialog({
                   onCheckedChange={(c) => setIsConfirmed(c === true)}
                 />
                 <Label htmlFor="confirm-ica" className="text-xs leading-normal cursor-pointer font-normal">
-                  Tôi đại diện Hợp tác xã xác nhận đã kiểm tra đầy đủ hồ sơ, phương tiện của lái xe và đồng ý thực hiện ký điện tử (ICA) phê duyệt hợp đồng hợp tác vận tải này.
+                  Tôi đại diện Hợp tác xã xác nhận đã kiểm tra đầy đủ hồ sơ, phương tiện của lái xe và đồng ý thực hiện ký điện tử phê duyệt hợp đồng hợp tác vận tải này.
                 </Label>
               </div>
             </div>
@@ -274,11 +501,17 @@ export function HtxContractDialog({
           )}
 
           {/* Trạng thái đã duyệt */}
-          {isApproved && driver.htxApprovedAt && (
+          {isApproved && effective.htxApprovedAt && (
             <div className="rounded-lg border p-3 bg-green-50/50 dark:bg-green-950/20 border-green-200 dark:border-green-900 text-xs text-green-800 dark:text-green-300">
-              ✓ Đã ký số điện tử ICA vào lúc: {new Date(driver.htxApprovedAt).toLocaleString('vi-VN')}
-              {driver.htxSignatureInfo?.signerName && (
-                <span> bởi <strong>{driver.htxSignatureInfo.signerName}</strong></span>
+              ✓ Đã ký điện tử vào lúc:{' '}
+              {new Date(effective.htxApprovedAt).toLocaleString('vi-VN', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+              })}
+              {effective.htxSignatureInfo?.signerName && (
+                <span>
+                  {' '}
+                  bởi <strong>{effective.htxSignatureInfo.signerName}</strong>
+                </span>
               )}
             </div>
           )}
@@ -302,10 +535,15 @@ export function HtxContractDialog({
                 <Button
                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
                   onClick={handleSign}
-                  disabled={isSubmitting || !isConfirmed}
+                  disabled={
+                    isSubmitting ||
+                    !isConfirmed ||
+                    (signMode === 'draw' && !hasDrawn) ||
+                    (signMode === 'saved' && !hasSavedSig)
+                  }
                 >
                   {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                  Ký điện tử (ICA)
+                  Ký điện tử
                 </Button>
               </div>
             </div>
@@ -337,4 +575,3 @@ export function HtxContractDialog({
     </Dialog>
   );
 }
-

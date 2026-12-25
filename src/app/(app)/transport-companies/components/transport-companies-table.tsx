@@ -40,16 +40,21 @@ import {
   FileText,
   ExternalLink,
   Copy,
+  PenLine,
+  Stamp,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
   getTransportCompanies,
+  getTransportCompany,
   createTransportCompany,
   updateTransportCompany,
   deleteTransportCompany,
   assignTransportCompanyOwner,
   adminUploadContractTemplate,
   adminDeleteContractTemplate,
+  adminUploadCompanySignatureAsset,
+  adminDeleteCompanySignatureAsset,
   getDrivers,
   getTransportCompanyStats,
   type CompanyStats,
@@ -153,6 +158,18 @@ export function TransportCompaniesTable() {
   }>({ url: null, name: null, updatedAt: null });
   const [uploadingTemplate, setUploadingTemplate] = React.useState(false);
   const adminTemplateInputRef = React.useRef<HTMLInputElement | null>(null);
+  const [editingSignatureInfo, setEditingSignatureInfo] = React.useState<{
+    sigUrl: string | null;
+    sigSignedUrl: string | null;
+    stampUrl: string | null;
+    stampSignedUrl: string | null;
+  }>({ sigUrl: null, sigSignedUrl: null, stampUrl: null, stampSignedUrl: null });
+  const [uploadingAssetKind, setUploadingAssetKind] = React.useState<'signature' | 'stamp' | null>(null);
+  const [deletingAssetKind, setDeletingAssetKind] = React.useState<'signature' | 'stamp' | null>(null);
+  const adminSigInputRef = React.useRef<HTMLInputElement | null>(null);
+  const adminStampInputRef = React.useRef<HTMLInputElement | null>(null);
+  const editingIdRef = React.useRef<string | null>(null);
+  const assetReqSeqRef = React.useRef(0);
   const [isSaving, setIsSaving] = React.useState(false);
 
   // Delete dialog
@@ -327,18 +344,30 @@ export function TransportCompaniesTable() {
   };
 
   const openCreateForm = () => {
+    editingIdRef.current = null;
+    assetReqSeqRef.current += 1;
     setEditingId(null);
     setEditingTemplateInfo({ url: null, name: null, updatedAt: null });
+    setEditingSignatureInfo({ sigUrl: null, sigSignedUrl: null, stampUrl: null, stampSignedUrl: null });
     setFormData(emptyForm);
     setFormOpen(true);
   };
 
   const openEditForm = (company: TransportCompany) => {
-    setEditingId(company.id);
+    const targetId = company.id;
+    editingIdRef.current = targetId;
+    const reqSeq = ++assetReqSeqRef.current;
+    setEditingId(targetId);
     setEditingTemplateInfo({
       url: company.contractTemplateUrl ?? null,
       name: company.contractTemplateName ?? null,
       updatedAt: company.contractTemplateUpdatedAt ?? null,
+    });
+    setEditingSignatureInfo({
+      sigUrl: company.htxSignatureUrl ?? null,
+      sigSignedUrl: company.htxSignatureSignedUrl ?? null,
+      stampUrl: company.htxStampUrl ?? null,
+      stampSignedUrl: company.htxStampSignedUrl ?? null,
     });
     setFormData({
       name: company.name,
@@ -353,7 +382,40 @@ export function TransportCompaniesTable() {
       accountingHotline: company.accountingHotline ?? '',
     });
     setFormOpen(true);
+
+    if (typeof getTransportCompany === 'function') {
+      getTransportCompany(targetId)
+        .then((fresh) => {
+          if (editingIdRef.current !== targetId || assetReqSeqRef.current !== reqSeq) return;
+          setEditingSignatureInfo({
+            sigUrl: fresh.htxSignatureUrl ?? null,
+            sigSignedUrl: fresh.htxSignatureSignedUrl ?? null,
+            stampUrl: fresh.htxStampUrl ?? null,
+            stampSignedUrl: fresh.htxStampSignedUrl ?? null,
+          });
+        })
+        .catch(() => {
+          /* best-effort */
+        });
+    }
   };
+
+  const syncCompanyAssetInList = React.useCallback(
+    (companyId: string, res: { htxSignatureUrl: string | null; htxStampUrl: string | null }) => {
+      setCompanies((prev) =>
+        prev.map((c) =>
+          c.id === companyId
+            ? {
+                ...c,
+                htxSignatureUrl: res.htxSignatureUrl,
+                htxStampUrl: res.htxStampUrl,
+              }
+            : c,
+        ),
+      );
+    },
+    [],
+  );
 
   const handleSave = async () => {
     if (!formData.name.trim()) {
@@ -648,8 +710,18 @@ export function TransportCompaniesTable() {
       </Card>
 
       {/* Create / Edit Dialog */}
-      <Dialog open={formOpen} onOpenChange={(open) => { if (!open) setFormOpen(false); }}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            editingIdRef.current = null;
+            assetReqSeqRef.current += 1;
+            setEditingId(null);
+            setFormOpen(false);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingId ? 'Chỉnh sửa đơn vị vận tải' : 'Thêm đơn vị vận tải mới'}</DialogTitle>
           </DialogHeader>
@@ -847,6 +919,231 @@ export function TransportCompaniesTable() {
                   >
                     <Copy className="h-3 w-3" /> Copy link nộp HĐ cho tài xế
                   </Button>
+                </div>
+
+                {/* Chữ ký & con dấu điện tử HTX (Admin tải hộ / quản lý) */}
+                <div className="space-y-2.5 rounded-md border p-3 bg-muted/30">
+                  <div className="flex items-center gap-1.5 text-sm font-medium">
+                    <PenLine className="h-4 w-4 text-primary" />
+                    Chữ ký & con dấu điện tử HTX
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Dùng khi Chủ HTX ký điện tử hợp đồng liên kết 1 bước trên cổng HTX (ảnh PNG/JPG/WEBP ≤ 5MB).
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {/* Chữ ký */}
+                    <div className="rounded border bg-background p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium">Chữ ký đại diện</span>
+                        <input
+                          ref={adminSigInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            const targetId = editingId;
+                            if (!f || !targetId) return;
+                            const reqSeq = ++assetReqSeqRef.current;
+                            setUploadingAssetKind('signature');
+                            try {
+                              const res = await adminUploadCompanySignatureAsset(targetId, 'signature', f);
+                              syncCompanyAssetInList(targetId, res);
+                              if (editingIdRef.current === targetId && assetReqSeqRef.current === reqSeq) {
+                                setEditingSignatureInfo({
+                                  sigUrl: res.htxSignatureUrl,
+                                  sigSignedUrl: res.htxSignatureSignedUrl,
+                                  stampUrl: res.htxStampUrl,
+                                  stampSignedUrl: res.htxStampSignedUrl,
+                                });
+                              }
+                              toast({ title: 'Đã tải lên chữ ký HTX' });
+                            } catch (err: any) {
+                              toast({ variant: 'destructive', title: 'Lỗi tải chữ ký', description: err.message });
+                            } finally {
+                              setUploadingAssetKind(null);
+                            }
+                          }}
+                        />
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2 text-xs gap-1"
+                            disabled={uploadingAssetKind === 'signature'}
+                            onClick={() => adminSigInputRef.current?.click()}
+                          >
+                            {uploadingAssetKind === 'signature' ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Upload className="h-3 w-3" />
+                            )}
+                            {editingSignatureInfo.sigUrl ? 'Đổi' : 'Tải lên'}
+                          </Button>
+                          {editingSignatureInfo.sigUrl && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 text-destructive hover:text-destructive"
+                              disabled={deletingAssetKind === 'signature'}
+                              onClick={async () => {
+                                const targetId = editingId;
+                                if (!targetId) return;
+                                const reqSeq = ++assetReqSeqRef.current;
+                                setDeletingAssetKind('signature');
+                                try {
+                                  const res = await adminDeleteCompanySignatureAsset(targetId, 'signature');
+                                  syncCompanyAssetInList(targetId, res);
+                                  if (editingIdRef.current === targetId && assetReqSeqRef.current === reqSeq) {
+                                    setEditingSignatureInfo({
+                                      sigUrl: res.htxSignatureUrl,
+                                      sigSignedUrl: res.htxSignatureSignedUrl,
+                                      stampUrl: res.htxStampUrl,
+                                      stampSignedUrl: res.htxStampSignedUrl,
+                                    });
+                                  }
+                                  toast({ title: 'Đã gỡ chữ ký HTX' });
+                                } catch (err: any) {
+                                  toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+                                } finally {
+                                  setDeletingAssetKind(null);
+                                }
+                              }}
+                            >
+                              {deletingAssetKind === 'signature' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3 w-3" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="h-16 rounded border bg-white flex items-center justify-center p-1">
+                        {editingSignatureInfo.sigSignedUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={editingSignatureInfo.sigSignedUrl}
+                            alt="Chữ ký đại diện HTX"
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Chưa có chữ ký</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Con dấu đỏ */}
+                    <div className="rounded border bg-background p-2.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium flex items-center gap-1">
+                          <Stamp className="h-3.5 w-3.5 text-rose-600" />
+                          Con dấu đỏ
+                        </span>
+                        <input
+                          ref={adminStampInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = '';
+                            const targetId = editingId;
+                            if (!f || !targetId) return;
+                            const reqSeq = ++assetReqSeqRef.current;
+                            setUploadingAssetKind('stamp');
+                            try {
+                              const res = await adminUploadCompanySignatureAsset(targetId, 'stamp', f);
+                              syncCompanyAssetInList(targetId, res);
+                              if (editingIdRef.current === targetId && assetReqSeqRef.current === reqSeq) {
+                                setEditingSignatureInfo({
+                                  sigUrl: res.htxSignatureUrl,
+                                  sigSignedUrl: res.htxSignatureSignedUrl,
+                                  stampUrl: res.htxStampUrl,
+                                  stampSignedUrl: res.htxStampSignedUrl,
+                                });
+                              }
+                              toast({ title: 'Đã tải lên con dấu đỏ HTX' });
+                            } catch (err: any) {
+                              toast({ variant: 'destructive', title: 'Lỗi tải con dấu', description: err.message });
+                            } finally {
+                              setUploadingAssetKind(null);
+                            }
+                          }}
+                        />
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-6 px-2 text-xs gap-1"
+                            disabled={uploadingAssetKind === 'stamp'}
+                            onClick={() => adminStampInputRef.current?.click()}
+                          >
+                            {uploadingAssetKind === 'stamp' ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Upload className="h-3 w-3" />
+                            )}
+                            {editingSignatureInfo.stampUrl ? 'Đổi' : 'Tải lên'}
+                          </Button>
+                          {editingSignatureInfo.stampUrl && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 text-destructive hover:text-destructive"
+                              disabled={deletingAssetKind === 'stamp'}
+                              onClick={async () => {
+                                const targetId = editingId;
+                                if (!targetId) return;
+                                const reqSeq = ++assetReqSeqRef.current;
+                                setDeletingAssetKind('stamp');
+                                try {
+                                  const res = await adminDeleteCompanySignatureAsset(targetId, 'stamp');
+                                  syncCompanyAssetInList(targetId, res);
+                                  if (editingIdRef.current === targetId && assetReqSeqRef.current === reqSeq) {
+                                    setEditingSignatureInfo({
+                                      sigUrl: res.htxSignatureUrl,
+                                      sigSignedUrl: res.htxSignatureSignedUrl,
+                                      stampUrl: res.htxStampUrl,
+                                      stampSignedUrl: res.htxStampSignedUrl,
+                                    });
+                                  }
+                                  toast({ title: 'Đã gỡ con dấu đỏ HTX' });
+                                } catch (err: any) {
+                                  toast({ variant: 'destructive', title: 'Lỗi', description: err.message });
+                                } finally {
+                                  setDeletingAssetKind(null);
+                                }
+                              }}
+                            >
+                              {deletingAssetKind === 'stamp' ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3 w-3" />
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="h-16 rounded border bg-white flex items-center justify-center p-1">
+                        {editingSignatureInfo.stampSignedUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={editingSignatureInfo.stampSignedUrl}
+                            alt="Con dấu đỏ HTX"
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Chưa có con dấu</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between">
                   <Label htmlFor="is-active">Trạng thái hoạt động</Label>

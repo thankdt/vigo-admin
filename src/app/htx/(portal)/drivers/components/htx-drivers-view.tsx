@@ -20,6 +20,14 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { HtxBanConfirmDialog, HtxUnbanConfirmDialog } from './htx-ban-dialogs';
 import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { SignaturePad, type SignaturePadHandle } from '@/components/ui/signature-pad';
+import {
   Loader2,
   Car,
   User,
@@ -28,7 +36,9 @@ import {
   ChevronsLeft,
   ChevronsRight,
   FileText,
+  FileSignature,
   CheckCircle2,
+  XCircle,
   Eye,
   Ban,
   LockOpen,
@@ -39,16 +49,20 @@ import {
   ExternalLink,
   Trash2,
   MessageSquare,
+  PenLine,
+  Stamp,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
   htxBanDriver,
   htxDeleteContractTemplate,
+  htxDeleteMySignatureAsset,
   htxGetMe,
   htxListDrivers,
   htxToggleDriverActive,
   htxUnbanDriver,
   htxUploadContractTemplate,
+  htxUploadMySignatureAsset,
   type HtxDriverRow,
 } from '@/lib/api';
 import type { TransportCompany } from '@/lib/types';
@@ -143,8 +157,16 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
   const [deletingTemplate, setDeletingTemplate] = React.useState(false);
   const templateInputRef = React.useRef<HTMLInputElement | null>(null);
 
+  const [uploadingSigKind, setUploadingSigKind] = React.useState<'signature' | 'stamp' | null>(null);
+  const [deletingSigKind, setDeletingSigKind] = React.useState<'signature' | 'stamp' | null>(null);
+  const [drawSigDialogOpen, setDrawSigDialogOpen] = React.useState(false);
+  const [drawSigHasContent, setDrawSigHasContent] = React.useState(false);
+  const drawSigPadRef = React.useRef<SignaturePadHandle | null>(null);
+  const htxSignatureInputRef = React.useRef<HTMLInputElement | null>(null);
+  const htxStampInputRef = React.useRef<HTMLInputElement | null>(null);
+
   React.useEffect(() => {
-    if (!isLinkedView || typeof htxGetMe !== 'function') return;
+    if (typeof htxGetMe !== 'function') return;
     let cancelled = false;
     htxGetMe()
       .then((c) => {
@@ -156,7 +178,11 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [isLinkedView]);
+  }, []);
+
+  const handleCompanyUpdated = React.useCallback((partial: Partial<TransportCompany>) => {
+    setCompany((prev) => (prev ? { ...prev, ...partial } : prev));
+  }, []);
 
   const [selectedContractDriver, setSelectedContractDriver] = React.useState<HtxDriverRow | null>(null);
   const [isContractOpen, setIsContractOpen] = React.useState(false);
@@ -333,6 +359,92 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
     }
   };
 
+  const handleUploadHtxSignatureAsset = async (
+    kind: 'signature' | 'stamp',
+    fileOrBlob: File | Blob,
+    filename?: string,
+  ) => {
+    setUploadingSigKind(kind);
+    try {
+      const updated = await htxUploadMySignatureAsset(kind, fileOrBlob, filename);
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              htxSignatureUrl: updated.htxSignatureUrl,
+              htxSignatureSignedUrl: updated.htxSignatureSignedUrl,
+              htxStampUrl: updated.htxStampUrl,
+              htxStampSignedUrl: updated.htxStampSignedUrl,
+            }
+          : prev,
+      );
+      toast({
+        title: kind === 'stamp' ? 'Đã lưu con dấu HTX' : 'Đã lưu chữ ký đại diện HTX',
+        description: 'Bạn có thể dùng chữ ký/con dấu này để ký điện tử 1 bước cho tài xế.',
+      });
+      if (kind === 'signature') {
+        setDrawSigDialogOpen(false);
+        setDrawSigHasContent(false);
+      }
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: kind === 'stamp' ? 'Không thể tải con dấu' : 'Không thể lưu chữ ký',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    } finally {
+      setUploadingSigKind(null);
+    }
+  };
+
+  const handleDeleteHtxSignatureAsset = async (kind: 'signature' | 'stamp') => {
+    setDeletingSigKind(kind);
+    try {
+      const updated = await htxDeleteMySignatureAsset(kind);
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              htxSignatureUrl: updated.htxSignatureUrl,
+              htxSignatureSignedUrl: updated.htxSignatureSignedUrl,
+              htxStampUrl: updated.htxStampUrl,
+              htxStampSignedUrl: updated.htxStampSignedUrl,
+            }
+          : prev,
+      );
+      toast({ title: kind === 'stamp' ? 'Đã gỡ con dấu HTX' : 'Đã gỡ chữ ký HTX' });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Không thể gỡ ảnh',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    } finally {
+      setDeletingSigKind(null);
+    }
+  };
+
+  const handleSaveDrawnHtxSignature = async () => {
+    if (!drawSigPadRef.current || drawSigPadRef.current.isEmpty()) {
+      toast({
+        variant: 'destructive',
+        title: 'Chưa có chữ ký',
+        description: 'Vui lòng vẽ chữ ký rõ nét vào khung trước khi lưu.',
+      });
+      return;
+    }
+    try {
+      const blob = await drawSigPadRef.current.toPngBlob();
+      await handleUploadHtxSignatureAsset('signature', blob, 'htx-signature.png');
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Không thể lưu chữ ký',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    }
+  };
+
   const handleCopyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -343,6 +455,166 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
   };
 
   const columnCount = isLinkedView ? 7 : 6;
+
+  const signatureStampBar = (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {/* Chữ ký đại diện */}
+      <div className="flex items-center justify-between gap-3 rounded-md border bg-background/80 p-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-11 w-20 rounded border bg-white flex items-center justify-center overflow-hidden shrink-0">
+            {company?.htxSignatureSignedUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={company.htxSignatureSignedUrl}
+                alt="Chữ ký đại diện HTX"
+                className="max-h-full max-w-full object-contain p-0.5"
+              />
+            ) : (
+              <PenLine className="h-4 w-4 text-slate-400" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold">Chữ ký đại diện HTX</div>
+            <div className="text-[11px] text-muted-foreground">
+              {company?.htxSignatureSignedUrl
+                ? 'Đã lưu — dùng khi ký điện tử 1 bước'
+                : 'Chưa lưu (có thể vẽ tay hoặc tải ảnh PNG/JPG)'}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <input
+            ref={htxSignatureInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void handleUploadHtxSignatureAsset('signature', f);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs gap-1"
+            disabled={uploadingSigKind === 'signature'}
+            onClick={() => {
+              setDrawSigHasContent(false);
+              setDrawSigDialogOpen(true);
+            }}
+          >
+            <PenLine className="h-3 w-3" />
+            Vẽ
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs gap-1"
+            disabled={uploadingSigKind === 'signature'}
+            onClick={() => htxSignatureInputRef.current?.click()}
+          >
+            {uploadingSigKind === 'signature' ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Upload className="h-3 w-3" />
+            )}
+            Tải ảnh
+          </Button>
+          {company?.htxSignatureUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-destructive hover:text-destructive"
+              disabled={deletingSigKind === 'signature'}
+              onClick={() => void handleDeleteHtxSignatureAsset('signature')}
+              title="Gỡ chữ ký HTX"
+            >
+              {deletingSigKind === 'signature' ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Trash2 className="h-3 w-3" />
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Con dấu đỏ HTX */}
+      <div className="flex items-center justify-between gap-3 rounded-md border bg-background/80 p-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-11 w-14 rounded border bg-white flex items-center justify-center overflow-hidden shrink-0">
+            {company?.htxStampSignedUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={company.htxStampSignedUrl}
+                alt="Con dấu đỏ HTX"
+                className="max-h-full max-w-full object-contain p-0.5"
+              />
+            ) : (
+              <Stamp className="h-4 w-4 text-slate-400" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold">Con dấu đỏ HTX (tuỳ chọn)</div>
+            <div className="text-[11px] text-muted-foreground">
+              {company?.htxStampSignedUrl
+                ? 'Đã lưu — tự động đóng dấu lên PDF hợp đồng'
+                : 'Tải ảnh con dấu nền trong suốt (PNG) hoặc nền trắng'}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <input
+            ref={htxStampInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void handleUploadHtxSignatureAsset('stamp', f);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs gap-1"
+            disabled={uploadingSigKind === 'stamp'}
+            onClick={() => htxStampInputRef.current?.click()}
+          >
+            {uploadingSigKind === 'stamp' ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Upload className="h-3 w-3" />
+            )}
+            {company?.htxStampUrl ? 'Đổi dấu' : 'Tải dấu'}
+          </Button>
+          {company?.htxStampUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-destructive hover:text-destructive"
+              disabled={deletingSigKind === 'stamp'}
+              onClick={() => void handleDeleteHtxSignatureAsset('stamp')}
+              title="Gỡ con dấu HTX"
+            >
+              {deletingSigKind === 'stamp' ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Trash2 className="h-3 w-3" />
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -446,7 +718,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                 className="h-8 text-xs gap-1.5"
                 onClick={() =>
                   void handleCopyText(
-                    `Chào anh/chị tài xế, để ${company?.name || 'HTX liên kết'} duyệt kích hoạt tài khoản ViGo, anh/chị vui lòng bấm vào link dưới đây để tải mẫu hợp đồng, ký tên và tải ảnh chụp (hoặc PDF) hợp đồng đã ký lên hệ thống:\n${publicSubmitLink}\n(Nhập SĐT đăng ký app ViGo và 4 số cuối biển số xe để xác nhận nhé ạ!)`,
+                    `Chào anh/chị tài xế, để ${company?.name || 'HTX liên kết'} duyệt kích hoạt tài khoản ViGo, anh/chị vui lòng bấm vào link dưới đây để ký điện tử trực tiếp hợp đồng liên kết (hoặc tải ảnh/PDF bản giấy nếu đã ký giấy):\n${publicSubmitLink}\n(Nhập SĐT đăng ký app ViGo và 4 số cuối biển số xe để xác nhận nhé ạ!)`,
                     'tin nhắn mẫu gửi nhóm Zalo',
                   )
                 }
@@ -456,6 +728,17 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
               </Button>
             </div>
           </div>
+
+          {/* Chữ ký & con dấu điện tử mặc định của HTX */}
+          <div className="mt-4 pt-4 border-t border-indigo-200/70 dark:border-indigo-900/50">
+            {signatureStampBar}
+          </div>
+        </Card>
+      )}
+
+      {!isLinkedView && company && (
+        <Card className="p-3.5 border-slate-200 dark:border-zinc-800 bg-muted/20">
+          {signatureStampBar}
         </Card>
       )}
 
@@ -652,7 +935,26 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                       onClick={(e) => e.stopPropagation()}
                     >
                       {isLinkedView ? (
-                        d.hasLinkedContract || (d.linkedContractFiles?.length ?? 0) > 0 ? (
+                        d.isCurrentHtxElectronicContract && d.htxApprovalStatus === 'HTX_APPROVED' ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50 whitespace-nowrap"
+                            onClick={openProfile}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
+                            Đã ký ĐT
+                          </Button>
+                        ) : d.isCurrentHtxElectronicContract && d.htxApprovalStatus === 'PENDING_HTX' ? (
+                          <Button
+                            size="sm"
+                            className="h-7 text-xs bg-amber-600 hover:bg-amber-700 text-white gap-1 shadow-sm whitespace-nowrap"
+                            onClick={openProfile}
+                          >
+                            <FileSignature className="h-3.5 w-3.5 shrink-0" />
+                            Ký ĐT (chờ HTX)
+                          </Button>
+                        ) : (d.linkedContractFiles?.length ?? 0) > 0 || d.hasLinkedContract ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -661,6 +963,16 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
                             Đã nộp ({d.linkedContractFiles?.length || 1} tệp)
+                          </Button>
+                        ) : d.isCurrentHtxElectronicContract && d.htxApprovalStatus === 'HTX_REJECTED' ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs border-red-400 text-red-600 gap-1 hover:bg-red-50 whitespace-nowrap"
+                            onClick={openProfile}
+                          >
+                            <XCircle className="h-3.5 w-3.5 shrink-0" />
+                            HĐ ĐT bị từ chối
                           </Button>
                         ) : (
                           <Button
@@ -815,6 +1127,8 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
 
       <HtxContractDialog
         driver={selectedContractDriver}
+        company={company}
+        onCompanyUpdated={handleCompanyUpdated}
         open={isContractOpen}
         onOpenChange={setIsContractOpen}
         onSuccess={load}
@@ -822,10 +1136,56 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
 
       <HtxDriverDetailDialog
         driver={selectedDetailDriver}
+        company={company}
+        onCompanyUpdated={handleCompanyUpdated}
         open={isDetailOpen}
         onOpenChange={setIsDetailOpen}
         onSuccess={load}
       />
+
+      {/* Hộp thoại vẽ chữ ký đại diện mặc định của HTX */}
+      <Dialog
+        open={drawSigDialogOpen}
+        onOpenChange={(next) => {
+          if (uploadingSigKind !== 'signature') setDrawSigDialogOpen(next);
+        }}
+      >
+        <DialogContent className="max-w-md" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Vẽ chữ ký đại diện HTX</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-xs text-muted-foreground">
+              Chữ ký này sẽ được lưu an toàn làm chữ ký mặc định để bạn ký điện tử 1 bước cho hợp đồng tài xế liên kết.
+            </p>
+            <SignaturePad
+              ref={drawSigPadRef}
+              disabled={uploadingSigKind === 'signature'}
+              onChange={setDrawSigHasContent}
+              height={160}
+              ariaLabel="Khung vẽ chữ ký mặc định HTX"
+            />
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={uploadingSigKind === 'signature'}
+              onClick={() => setDrawSigDialogOpen(false)}
+            >
+              Huỷ
+            </Button>
+            <Button
+              type="button"
+              disabled={uploadingSigKind === 'signature' || !drawSigHasContent}
+              onClick={() => void handleSaveDrawnHtxSignature()}
+            >
+              {uploadingSigKind === 'signature' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Lưu chữ ký mặc định
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <HtxBanConfirmDialog
         open={!!banTarget}
