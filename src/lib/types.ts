@@ -466,6 +466,9 @@ export type Booking = {
     csNote?: string | null;
     transportCompanyId?: string | null;
     transportCompany?: { id?: string; name?: string } | null;
+    customTransportCompanyName?: string | null;
+    customTransportCompanyPhone?: string | null;
+    isIndependentDriver?: boolean | null;
     linkedTransportCompanyId?: string | null;
     linkedTransportCompany?: { id?: string; name?: string } | null;
   } | null;
