@@ -41,6 +41,7 @@ import {
   htxGetDriverDetail,
   htxListDrivers,
   htxRejectDriver,
+  htxSetDriverContractNumber,
   htxToggleDriverActive,
   htxUnbanDriver,
 } from '@/lib/api';
@@ -361,5 +362,36 @@ describe('HtxDriversPage — xem hồ sơ và duyệt / từ chối tài xế', 
     expect(within(dialog).getByText(/quản trị viên hoặc hệ thống khoá/)).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Duyệt tài xế' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /Mở khoá/ })).not.toBeInTheDocument();
+  });
+
+  it('tài xế trực thuộc HTX chưa có số HĐ: bấm nút Cấp số HĐ ở cột Hợp đồng hoặc trong Hồ sơ đều nhập & lưu số hợp đồng được', async () => {
+    const user = userEvent.setup();
+    vi.mocked(htxGetDriverDetail).mockReset();
+    vi.mocked(htxGetDriverDetail).mockResolvedValue(pendingDetail);
+    vi.mocked(htxSetDriverContractNumber).mockResolvedValue({
+      ...pendingDetail,
+      contractNumber: '28/2026/HĐHT-AM',
+      htxSignatureInfo: { contractNumber: '28/2026/HĐHT-AM' },
+    });
+
+    render(<HtxDriversPage />);
+    await screen.findByText('Nguyễn Văn Chờ');
+
+    // 1. Bấm nhanh nút "Cấp số HĐ" ngay trên bảng
+    await user.click(screen.getByRole('button', { name: /Cấp số HĐ/i }));
+    const contractDialog = await screen.findByRole('dialog');
+    const input = await within(contractDialog).findByLabelText(/Số hợp đồng HTX cấp/i);
+    await user.type(input, '28/2026/HĐHT-AM');
+    await user.click(within(contractDialog).getByRole('button', { name: /Lưu số HĐ/i }));
+
+    await waitFor(() =>
+      expect(htxSetDriverContractNumber).toHaveBeenCalledWith('drv-pending', '28/2026/HĐHT-AM'),
+    );
+
+    // Đóng dialog và kiểm tra mở "Xem hồ sơ" cũng hiển thị ô Số hợp đồng HTX cấp cho tài xế trực thuộc
+    await user.click(within(contractDialog).getByRole('button', { name: 'Đóng' }));
+    await user.click(screen.getByRole('button', { name: /Xem hồ sơ/i }));
+    const detailDialog = await screen.findByRole('dialog');
+    expect(await within(detailDialog).findByLabelText(/Số hợp đồng HTX cấp/i)).toBeInTheDocument();
   });
 });

@@ -2879,6 +2879,7 @@ export type PublicLinkedContractLookupResult = {
   maskedName: string;
   maskedPlate: string | null;
   requiresPlateVerify: boolean;
+  isLinkedDriver?: boolean;
   hasContractNumber?: boolean;
   isApproved: boolean;
   isBanned: boolean;
@@ -2898,6 +2899,7 @@ export type PublicLinkedContractLookupResult = {
 export type PublicLinkedESignPreview = {
   contractNumber: string | null;
   hasContractNumber?: boolean;
+  isLinkedDriver?: boolean;
   signDate: string;
   linkedHtx: {
     id: string;

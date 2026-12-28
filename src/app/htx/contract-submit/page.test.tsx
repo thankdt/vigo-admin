@@ -380,4 +380,32 @@ describe('HtxPublicContractSubmitPage', () => {
     expect(await screen.findByText(/Tài khoản của bạn đã được duyệt kích hoạt/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/4 số cuối biển số/i)).not.toBeInTheDocument();
   });
+
+  it('hỗ trợ tài xế thuộc HTX trực tiếp (isLinkedDriver=false): hiển thị nhãn HTX trực tiếp và ẩn dòng HTX gốc', async () => {
+    const user = userEvent.setup();
+    mockPublicLookup.mockResolvedValue({
+      ...baseLookup,
+      isLinkedDriver: false,
+    });
+    mockPublicPreviewESign.mockResolvedValue({
+      ...basePreview,
+      isLinkedDriver: false,
+      contractNumber: '28/2026/HĐHT-AM',
+    });
+
+    render(<HtxPublicContractSubmitPage />);
+    await user.type(screen.getByPlaceholderText(/0912345678/i), '0877105285');
+    await user.click(screen.getByRole('button', { name: /Tra cứu hồ sơ/i }));
+
+    expect(await screen.findByText('HTX tiếp nhận hồ sơ')).toBeInTheDocument();
+    expect(screen.getByText('Bước 2: Hoàn tất hợp đồng HTX')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/4 số cuối biển số/i), '7528');
+    await user.click(screen.getByRole('button', { name: /Xem nội dung hợp đồng/i }));
+
+    expect(
+      await screen.findByText('HỢP ĐỒNG HỢP TÁC KINH DOANH VẬN TẢI'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/HTX gốc \(trên phù hiệu\)/i)).not.toBeInTheDocument();
+  });
 });
