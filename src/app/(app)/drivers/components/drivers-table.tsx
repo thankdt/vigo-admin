@@ -28,7 +28,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ImageThumbList } from '@/components/ui/image-thumb-list';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, adminUploadDriverLinkedContract, adminDeleteDriverLinkedContract, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
+import { getDrivers, approveDriver, rejectDriver, assignTransportCompany, assignLinkedTransportCompany, adminUploadDriverLinkedContract, adminDeleteDriverLinkedContract, adminGetDriverContractUrl, getTransportCompanyList, updateDriverServices, updateDriverProfile, moveDriverBackToPending, getSurvivingProvinces, updateDriverProvinces, getPresignedUrl, uploadToS3, banDriver, unbanDriver, suspendDriver, unsuspendDriver, setDriverHiddenTripLock, updateDriverCsStatus } from '@/lib/api';
 import { MultiSelectComboBox } from '@/components/ui/multi-select-combobox';
 import { DriverIssueBadges } from './driver-issue-badges';
 import { DriverHtxCell } from './driver-htx-cell';
@@ -221,6 +221,42 @@ export function DriversTable() {
   const [unsuspendTarget, setUnsuspendTarget] = React.useState<Driver | null>(null);
   const [unsuspendNote, setUnsuspendNote] = React.useState('');
   const [isUnsuspending, setIsUnsuspending] = React.useState(false);
+  const [openingContractPdf, setOpeningContractPdf] = React.useState(false);
+
+  const handleOpenDriverContractPdf = async (driver: Driver) => {
+    if (openingContractPdf) return;
+    setOpeningContractPdf(true);
+    // Mở tab trống đồng bộ trong sự kiện click để không bị Safari/popup blocker chặn sau await.
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const res = await adminGetDriverContractUrl(driver.id);
+      const raw = driver.contractPdfUrl || '';
+      const url =
+        res.contractPdfSignedUrl ||
+        (raw.startsWith('http') ? raw : raw.startsWith('uploads/') ? getImageUrl(raw) : null);
+      if (url) {
+        if (tab) tab.location.href = url;
+        else window.location.assign(url);
+        return;
+      }
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: 'Không lấy được đường dẫn tải tệp hợp đồng.',
+      });
+    } catch (err: any) {
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    } finally {
+      setOpeningContractPdf(false);
+    }
+  };
 
   const SUSPEND_PRESETS: { label: string; minutes: number }[] = [
     { label: '1 giờ', minutes: 60 },
@@ -2265,14 +2301,11 @@ export function DriversTable() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      const url = viewDriver.contractPdfUrl!.startsWith('http')
-                        ? viewDriver.contractPdfUrl!
-                        : getImageUrl(viewDriver.contractPdfUrl!);
-                      window.open(url, '_blank');
-                    }}
+                    className="h-7 text-xs gap-1"
+                    disabled={openingContractPdf}
+                    onClick={() => void handleOpenDriverContractPdf(viewDriver)}
                   >
+                    {openingContractPdf && <Loader2 className="h-3 w-3 animate-spin" />}
                     Xem PDF
                   </Button>
                 </div>

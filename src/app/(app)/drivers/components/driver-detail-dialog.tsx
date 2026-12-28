@@ -18,6 +18,7 @@ import { driverLacksProvince } from './driver-provinces';
 import { NoProvinceWarning } from './driver-province-warning';
 import { DRIVER_CALL_TYPE_LABEL, DRIVER_CALL_TYPE_ORDER } from '@/lib/cskh-call-labels';
 import {
+  adminGetDriverContractUrl,
   getDriverApprovalHistory,
   getDriverCallHistory,
   recordDriverCall,
@@ -309,6 +310,44 @@ export function DriverCallTimeline({ driverId }: { driverId: string }) {
  * Bản B KHÔNG có: ví, sửa thông tin, duyệt/khoá, tuyến, và KHÔNG có khối CSKH (nội bộ team VIGO).
  */
 export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null; onClose: () => void }) {
+  const { toast } = useToast();
+  const [openingPdf, setOpeningPdf] = React.useState(false);
+
+  const handleOpenContractPdf = async () => {
+    if (!driver || openingPdf) return;
+    setOpeningPdf(true);
+    // Mở tab trống đồng bộ trong sự kiện click để không bị Safari/popup blocker chặn sau await.
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const res = await adminGetDriverContractUrl(driver.id);
+      const raw = driver.contractPdfUrl || '';
+      const url =
+        res.contractPdfSignedUrl ||
+        (raw.startsWith('http') ? raw : raw.startsWith('uploads/') ? getImageUrl(raw) : null);
+      if (url) {
+        if (tab) tab.location.href = url;
+        else window.location.assign(url);
+        return;
+      }
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: 'Không lấy được đường dẫn tải tệp hợp đồng.',
+      });
+    } catch (err: any) {
+      tab?.close();
+      toast({
+        variant: 'destructive',
+        title: 'Không mở được PDF hợp đồng',
+        description: err?.message || 'Vui lòng thử lại.',
+      });
+    } finally {
+      setOpeningPdf(false);
+    }
+  };
+
   return (
     <Dialog open={!!driver} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="w-[95vw] max-w-2xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
@@ -624,14 +663,11 @@ export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null;
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      const url = driver.contractPdfUrl!.startsWith('http')
-                        ? driver.contractPdfUrl!
-                        : getImageUrl(driver.contractPdfUrl!);
-                      window.open(url, '_blank');
-                    }}
+                    className="h-7 text-xs gap-1"
+                    disabled={openingPdf}
+                    onClick={() => void handleOpenContractPdf()}
                   >
+                    {openingPdf && <Loader2 className="h-3 w-3 animate-spin" />}
                     Xem PDF
                   </Button>
                 </div>

@@ -6,6 +6,15 @@ import type { HtxDriverDetail, HtxDriverRow } from '@/lib/api';
 
 vi.mock('@/lib/api', () => ({
   API_BASE_URL: 'https://api.example.test',
+  htxGetMe: vi.fn().mockResolvedValue(null),
+  htxUploadContractTemplate: vi.fn(),
+  htxDeleteContractTemplate: vi.fn(),
+  htxUploadMySignatureAsset: vi.fn(),
+  htxDeleteMySignatureAsset: vi.fn(),
+  htxUploadDriverLinkedContract: vi.fn(),
+  htxDeleteDriverLinkedContract: vi.fn(),
+  htxESignDriverContract: vi.fn(),
+  htxRejectDriverESign: vi.fn(),
   htxListDrivers: vi.fn(),
   htxToggleDriverActive: vi.fn(),
   htxGetDriverDetail: vi.fn(),

@@ -121,6 +121,10 @@ export type TransportCompany = {
   contractTemplateUrl?: string | null;
   contractTemplateName?: string | null;
   contractTemplateUpdatedAt?: string | null;
+  htxSignatureUrl?: string | null;
+  htxSignatureSignedUrl?: string | null;
+  htxStampUrl?: string | null;
+  htxStampSignedUrl?: string | null;
   driverCount?: number;
   linkedDriverCount?: number;
   pendingLinkedDriverCount?: number;
