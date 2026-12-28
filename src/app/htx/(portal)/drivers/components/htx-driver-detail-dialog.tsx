@@ -11,11 +11,14 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { SignaturePad, type SignaturePadHandle } from '@/components/ui/signature-pad';
 import { HtxBanConfirmDialog, HtxUnbanConfirmDialog } from './htx-ban-dialogs';
+import {
+  HtxContractNumberBox,
+  HtxUsbSignatureVerifiedCard,
+  HtxUsbTokenSignPanel,
+} from './htx-usb-token-sign-panel';
 import { ImageThumbList } from '@/components/ui/image-thumb-list';
 import { RejectReasonPicker } from '@/components/reject-reason-picker';
 import { combineRejectReason } from '@/lib/reject-reasons';
@@ -24,14 +27,13 @@ import {
   htxApproveDriver,
   htxBanDriver,
   htxDeleteDriverLinkedContract,
-  htxESignDriverContract,
   htxGetDriverDetail,
   htxRejectDriver,
-  htxRejectDriverESign,
   htxUnbanDriver,
   htxUploadDriverLinkedContract,
   type HtxDriverDetail,
   type HtxDriverRow,
+  type HtxUsbSignDriverResponse,
 } from '@/lib/api';
 import type { TransportCompany } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
@@ -46,8 +48,6 @@ import {
   Handshake,
   Loader2,
   LockOpen,
-  PenLine,
-  ShieldCheck,
   Trash2,
   Upload,
   XCircle,
@@ -169,7 +169,6 @@ interface HtxDriverDetailDialogProps {
 export function HtxDriverDetailDialog({
   driver,
   company,
-  onCompanyUpdated,
   open,
   onOpenChange,
   onSuccess,
@@ -196,44 +195,7 @@ export function HtxDriverDetailDialog({
   const [uploadingContract, setUploadingContract] = React.useState(false);
   const [deletingContractKey, setDeletingContractKey] = React.useState<string | null>(null);
   const contractFileInputRef = React.useRef<HTMLInputElement | null>(null);
-
-  // State cho ký điện tử HTX (1 bước Ký & Duyệt hoặc Chỉ ký)
-  const hasSavedHtxSig = Boolean(company?.htxSignatureSignedUrl || company?.htxSignatureUrl);
-  const hasSavedHtxStamp = Boolean(company?.htxStampSignedUrl || company?.htxStampUrl);
-  const [esignSignerName, setEsignSignerName] = React.useState('');
-  const [esignSignerTouched, setEsignSignerTouched] = React.useState(false);
-  const [esignMode, setEsignMode] = React.useState<'saved' | 'draw'>(hasSavedHtxSig ? 'saved' : 'draw');
-  const [esignModeTouched, setEsignModeTouched] = React.useState(false);
-  const [esignSaveAsDefault, setEsignSaveAsDefault] = React.useState(false);
-  const [esignUseSavedStamp, setEsignUseSavedStamp] = React.useState(hasSavedHtxStamp);
-  const [esignStampTouched, setEsignStampTouched] = React.useState(false);
-  const [esignAgreed, setEsignAgreed] = React.useState(false);
-  const [esignHasDrawn, setEsignHasDrawn] = React.useState(false);
-  const [esignSubmitting, setEsignSubmitting] = React.useState(false);
-  const [esignRejectOpen, setEsignRejectOpen] = React.useState(false);
-  const [esignRejectReason, setEsignRejectReason] = React.useState('');
-  const esignPadRef = React.useRef<SignaturePadHandle | null>(null);
-
-  React.useEffect(() => {
-    if (!open) return;
-    if (!esignSignerTouched && company?.ownerName) {
-      setEsignSignerName(company.ownerName);
-    }
-    if (!esignModeTouched) {
-      setEsignMode(hasSavedHtxSig ? 'saved' : 'draw');
-    }
-    if (!esignStampTouched) {
-      setEsignUseSavedStamp(hasSavedHtxStamp);
-    }
-  }, [
-    open,
-    company?.ownerName,
-    hasSavedHtxSig,
-    hasSavedHtxStamp,
-    esignSignerTouched,
-    esignModeTouched,
-    esignStampTouched,
-  ]);
+  const [usbSigningBusy, setUsbSigningBusy] = React.useState(false);
 
   const resetActionState = React.useCallback((enabledServices?: string[] | null) => {
     setAction(null);
@@ -259,15 +221,7 @@ export function HtxDriverDetailDialog({
       setBanNote('');
       setUnbanConfirmOpen(false);
       setUnbanNote('');
-      setEsignSignerName('');
-      setEsignSignerTouched(false);
-      setEsignModeTouched(false);
-      setEsignSaveAsDefault(false);
-      setEsignStampTouched(false);
-      setEsignAgreed(false);
-      setEsignHasDrawn(false);
-      setEsignRejectOpen(false);
-      setEsignRejectReason('');
+      setUsbSigningBusy(false);
       return;
     }
 
@@ -276,17 +230,6 @@ export function HtxDriverDetailDialog({
     setError(null);
     setDetail(null);
     resetActionState(null);
-    setEsignSignerName(company?.ownerName ?? '');
-    setEsignSignerTouched(false);
-    setEsignMode(hasSavedHtxSig ? 'saved' : 'draw');
-    setEsignModeTouched(false);
-    setEsignSaveAsDefault(false);
-    setEsignUseSavedStamp(hasSavedHtxStamp);
-    setEsignStampTouched(false);
-    setEsignAgreed(false);
-    setEsignHasDrawn(false);
-    setEsignRejectOpen(false);
-    setEsignRejectReason('');
 
     htxGetDriverDetail(driverId)
       .then((res) => {
@@ -345,131 +288,41 @@ export function HtxDriverDetailDialog({
   );
   const approveBlockedByContract = Boolean(detail?.isLinkedDriver && !hasLinkedContract);
 
-  const handleHtxESign = async (approveAfterSign: boolean) => {
-    if (!detail) return;
-    if (!esignAgreed) {
+  const handleUsbTokenSigned = (res: HtxUsbSignDriverResponse, approveAfterSign: boolean) => {
+    setDetail(res);
+    onSuccess();
+
+    if (res.approvalError) {
       toast({
         variant: 'destructive',
-        title: 'Chưa xác nhận',
-        description: 'Vui lòng tích chọn xác nhận kiểm tra hồ sơ và đồng ý ký hợp đồng.',
-      });
-      return;
-    }
-    if (esignMode === 'saved' && !hasSavedHtxSig) {
-      toast({
-        variant: 'destructive',
-        title: 'Chưa có chữ ký đã lưu',
-        description: 'Vui lòng chuyển sang "Vẽ chữ ký trực tiếp" hoặc tải chữ ký HTX ở thanh trên.',
-      });
-      return;
-    }
-    if (esignMode === 'draw' && (!esignPadRef.current || esignPadRef.current.isEmpty())) {
-      toast({
-        variant: 'destructive',
-        title: 'Chưa có chữ ký',
-        description: 'Vui lòng vẽ chữ ký tay rõ nét vào khung trước khi ký.',
-      });
-      return;
-    }
-    if (approveAfterSign && services.length === 0) {
-      toast({
-        variant: 'destructive',
-        title: 'Yêu cầu dịch vụ',
-        description: 'Vui lòng chọn ít nhất một dịch vụ được phép khi duyệt tài xế.',
+        title: 'Đã ký số hợp đồng, nhưng chưa duyệt được tài xế',
+        description: res.approvalError.message,
       });
       return;
     }
 
-    setEsignSubmitting(true);
-    try {
-      const signatureBlob =
-        esignMode === 'draw' && esignPadRef.current ? await esignPadRef.current.toPngBlob() : null;
-      const res = await htxESignDriverContract(driver.id, {
-        signerName: esignSignerName.trim() || undefined,
-        signatureBlob,
-        saveAsDefaultSignature: esignMode === 'draw' && esignSaveAsDefault,
-        useSavedSignature: esignMode === 'saved',
-        useSavedStamp: esignUseSavedStamp && hasSavedHtxStamp,
-        approveAfterSign,
-        enabledServices: approveAfterSign ? services : undefined,
-        note: approveAfterSign ? internalNote : undefined,
-      });
-
-      setDetail(res);
-      if (res.htxSignatureUrl && (esignSaveAsDefault || !company?.htxSignatureUrl)) {
-        onCompanyUpdated?.({
-          htxSignatureUrl: res.htxSignatureUrl,
-          htxSignatureSignedUrl: res.htxSignatureSignedUrl,
-        });
-      }
-      onSuccess();
-
-      if (res.approvalError) {
-        toast({
-          variant: 'destructive',
-          title: 'Đã ký hợp đồng, nhưng chưa duyệt được tài xế',
-          description: res.approvalError.message,
-        });
-        return;
-      }
-
-      if (approveAfterSign && res.approved) {
-        const warnings = Array.isArray(res.warnings) ? res.warnings.filter(Boolean) : [];
-        toast({
-          title: 'Đã ký điện tử & duyệt tài xế',
-          description:
-            warnings.length > 0
-              ? `${displayName} đã hoàn tất hợp đồng và được duyệt. Lưu ý: ${warnings.join(' ')}`
-              : `${displayName} đã hoàn tất hợp đồng điện tử và được kích hoạt nhận chuyến.`,
-        });
-        onOpenChange(false);
-        return;
-      }
-
+    if (approveAfterSign && res.approved) {
+      const warnings = Array.isArray(res.warnings) ? res.warnings.filter(Boolean) : [];
       toast({
-        title: 'Đã ký điện tử hợp đồng',
-        description: `Hợp đồng điện tử của ${displayName} đã hoàn tất đủ chữ ký 2 bên.`,
+        title: 'Đã ký số USB Token & duyệt tài xế',
+        description:
+          warnings.length > 0
+            ? `${displayName} đã hoàn tất hợp đồng ký số và được duyệt. Lưu ý: ${warnings.join(' ')}`
+            : `${displayName} đã hoàn tất hợp đồng ký số bằng USB Token và được kích hoạt nhận chuyến.`,
       });
-    } catch (err: unknown) {
-      toast({
-        variant: 'destructive',
-        title: 'Không thể ký điện tử hợp đồng',
-        description: err instanceof Error ? err.message : 'Vui lòng thử lại.',
-      });
-    } finally {
-      setEsignSubmitting(false);
+      onOpenChange(false);
+      return;
     }
+
+    toast({
+      title: 'Đã ký số USB Token hoàn tất',
+      description: `Hợp đồng của ${displayName} đã được niêm phong chữ ký số chuẩn PAdES.`,
+    });
   };
 
-  const handleRejectElectronicContract = async () => {
-    if (!esignRejectReason.trim()) {
-      toast({
-        variant: 'destructive',
-        title: 'Thiếu lý do',
-        description: 'Vui lòng nhập lý do từ chối hợp đồng để tài xế biết và ký lại.',
-      });
-      return;
-    }
-    setEsignSubmitting(true);
-    try {
-      const updated = await htxRejectDriverESign(driver.id, esignRejectReason.trim());
-      setDetail(updated);
-      setEsignRejectOpen(false);
-      setEsignRejectReason('');
-      toast({
-        title: 'Đã từ chối hợp đồng điện tử',
-        description: `Đã yêu cầu ${displayName} ký lại hợp đồng (hồ sơ CCCD/GPLX vẫn được giữ nguyên).`,
-      });
-      onSuccess();
-    } catch (err: unknown) {
-      toast({
-        variant: 'destructive',
-        title: 'Không thể từ chối hợp đồng',
-        description: err instanceof Error ? err.message : 'Vui lòng thử lại.',
-      });
-    } finally {
-      setEsignSubmitting(false);
-    }
+  const handleUsbTokenRejected = (updated: HtxDriverDetail) => {
+    setDetail(updated);
+    onSuccess();
   };
 
   const handleUploadLinkedContractFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -620,7 +473,7 @@ export function HtxDriverDetailDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!submitting && !banSubmitting && !esignSubmitting) onOpenChange(next);
+        if (!submitting && !banSubmitting && !usbSigningBusy) onOpenChange(next);
       }}
     >
       <DialogContent
@@ -812,11 +665,13 @@ export function HtxDriverDetailDialog({
                       <h4 className="font-semibold text-sm">Hợp đồng điện tử</h4>
                       {isElectronicApproved ? (
                         <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
-                          Hai bên đã ký ĐT
+                          {detail.htxSignatureInfo?.method === 'USB_TOKEN_PADES'
+                            ? 'Đã ký số USB Token'
+                            : 'Hai bên đã ký ĐT'}
                         </Badge>
                       ) : isElectronicPending ? (
                         <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
-                          Chờ HTX ký ĐT
+                          Chờ HTX ký số USB
                         </Badge>
                       ) : isElectronicRejected ? (
                         <Badge variant="destructive">HĐ ĐT bị từ chối</Badge>
@@ -840,27 +695,38 @@ export function HtxDriverDetailDialog({
                     )}
                   </div>
 
+                  {/* Ô nhập / cập nhật Số hợp đồng do HTX cấp */}
+                  <HtxContractNumberBox
+                    driverId={driver.id}
+                    contractNumber={
+                      detail.contractNumber ?? detail.htxSignatureInfo?.contractNumber ?? null
+                    }
+                    locked={isElectronicApproved}
+                    isBanned={isBanned}
+                    idPrefix="htx-detail-contract-no"
+                    onSaved={(updated) => {
+                      setDetail(updated);
+                      onSuccess();
+                    }}
+                  />
+
                   {isCurrentElectronic ? (
                     <div className="space-y-3">
-                      <div className="text-xs text-muted-foreground space-y-0.5">
-                        {detail.contractSignedAt && (
-                          <div>
-                            Tài xế đã ký điện tử lúc{' '}
-                            <span className="font-medium text-foreground">
-                              {formatVnDateTime(detail.contractSignedAt)}
-                            </span>
-                          </div>
-                        )}
-                        {isElectronicApproved && detail.htxApprovedAt && (
-                          <div className="text-green-700 dark:text-green-400">
-                            ✓ HTX đã ký hoàn tất lúc{' '}
-                            <span className="font-medium">{formatVnDateTime(detail.htxApprovedAt)}</span>
-                            {detail.htxSignatureInfo?.signerName
-                              ? ` · Người ký: ${detail.htxSignatureInfo.signerName}`
-                              : ''}
-                          </div>
-                        )}
-                      </div>
+                      {detail.contractSignedAt && (
+                        <div className="text-xs text-muted-foreground">
+                          Tài xế đã ký điện tử lúc{' '}
+                          <span className="font-medium text-foreground">
+                            {formatVnDateTime(detail.contractSignedAt)}
+                          </span>
+                        </div>
+                      )}
+
+                      {isElectronicApproved && (
+                        <HtxUsbSignatureVerifiedCard
+                          htxApprovedAt={detail.htxApprovedAt}
+                          htxSignatureInfo={detail.htxSignatureInfo}
+                        />
+                      )}
 
                       {isElectronicRejected && detail.contractRejectionReason && (
                         <div className="rounded-md border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-3 text-xs text-red-900 dark:text-red-200">
@@ -885,286 +751,25 @@ export function HtxDriverDetailDialog({
                         </div>
                       )}
 
-                      {/* Khu vực HTX ký điện tử & duyệt 1 bước */}
+                      {/* Khu vực HTX ký số bằng USB Token & duyệt 1 bước */}
                       {canHtxESign && (
-                        <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20 p-3.5 space-y-3">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-                            <ShieldCheck className="h-4 w-4 shrink-0" />
-                            Ký điện tử đại diện HTX
-                          </div>
-
-                          <div className="space-y-1.5">
-                            <Label htmlFor="htx-esign-signer-name" className="text-xs">
-                              Họ tên người đại diện HTX ký:
-                            </Label>
-                            <Input
-                              id="htx-esign-signer-name"
-                              value={esignSignerName}
-                              onChange={(e) => {
-                                setEsignSignerTouched(true);
-                                setEsignSignerName(e.target.value);
-                              }}
-                              placeholder="VD: Nguyễn Văn A (Chủ nhiệm HTX)"
-                              disabled={esignSubmitting}
-                              className="bg-white dark:bg-zinc-900 h-9 text-sm"
-                            />
-                          </div>
-
-                          <div className="space-y-2">
-                            <Label className="text-xs">Chọn chữ ký của HTX:</Label>
-                            <div className="flex flex-wrap gap-2">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={esignMode === 'saved' ? 'default' : 'outline'}
-                                className="h-8 text-xs gap-1.5"
-                                disabled={!hasSavedHtxSig || esignSubmitting}
-                                onClick={() => {
-                                  setEsignModeTouched(true);
-                                  setEsignHasDrawn(false);
-                                  setEsignMode('saved');
-                                }}
-                              >
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                                Dùng chữ ký đã lưu
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={esignMode === 'draw' ? 'default' : 'outline'}
-                                className="h-8 text-xs gap-1.5"
-                                disabled={esignSubmitting}
-                                onClick={() => {
-                                  setEsignModeTouched(true);
-                                  setEsignHasDrawn(false);
-                                  setEsignMode('draw');
-                                }}
-                              >
-                                <PenLine className="h-3.5 w-3.5" />
-                                Vẽ chữ ký trực tiếp
-                              </Button>
-                            </div>
-
-                            {esignMode === 'saved' && hasSavedHtxSig ? (
-                              <div className="h-20 bg-white rounded border flex items-center justify-center p-1.5">
-                                {company?.htxSignatureSignedUrl ? (
-                                  /* eslint-disable-next-line @next/next/no-img-element */
-                                  <img
-                                    src={company.htxSignatureSignedUrl}
-                                    alt="Chữ ký HTX đã lưu"
-                                    className="max-h-full max-w-full object-contain"
-                                  />
-                                ) : (
-                                  <span className="text-xs text-slate-500">
-                                    Sử dụng chữ ký HTX đã lưu trên hệ thống
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                <SignaturePad
-                                  ref={esignPadRef}
-                                  disabled={esignSubmitting}
-                                  onChange={setEsignHasDrawn}
-                                  height={140}
-                                  ariaLabel="Khung vẽ chữ ký đại diện HTX"
-                                  hint="Vẽ chữ ký đại diện HTX tại đây"
-                                />
-                                <div className="flex items-center space-x-2">
-                                  <Checkbox
-                                    id="htx-esign-save-default"
-                                    checked={esignSaveAsDefault}
-                                    disabled={esignSubmitting}
-                                    onCheckedChange={(c) => setEsignSaveAsDefault(c === true)}
-                                  />
-                                  <Label
-                                    htmlFor="htx-esign-save-default"
-                                    className="text-xs font-normal cursor-pointer"
-                                  >
-                                    Lưu chữ ký này làm chữ ký mặc định của HTX cho các lần sau
-                                  </Label>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {hasSavedHtxStamp && (
-                            <div className="flex items-center justify-between gap-2 rounded-md border bg-white/80 dark:bg-zinc-900/60 p-2">
-                              <div className="flex items-center space-x-2">
-                                <Checkbox
-                                  id="htx-esign-use-stamp"
-                                  checked={esignUseSavedStamp}
-                                  disabled={esignSubmitting}
-                                  onCheckedChange={(c) => {
-                                    setEsignStampTouched(true);
-                                    setEsignUseSavedStamp(c === true);
-                                  }}
-                                />
-                                <Label
-                                  htmlFor="htx-esign-use-stamp"
-                                  className="text-xs font-normal cursor-pointer"
-                                >
-                                  Đính kèm con dấu đỏ đã lưu của HTX vào PDF
-                                </Label>
-                              </div>
-                              {company?.htxStampSignedUrl && (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={company.htxStampSignedUrl}
-                                  alt="Con dấu đỏ HTX"
-                                  className="h-9 w-9 object-contain bg-white rounded border p-0.5 shrink-0"
-                                />
-                              )}
-                            </div>
-                          )}
-
-                          {approvalState !== 'approved' && (
-                            <div className="space-y-2 border-t border-emerald-200/70 dark:border-emerald-900/60 pt-2.5">
-                              <Label className="text-xs">Dịch vụ kích hoạt khi bấm "Ký điện tử & Duyệt tài xế":</Label>
-                              <div className="flex flex-wrap gap-3">
-                                {SERVICE_OPTIONS.map((service) => (
-                                  <div key={service.value} className="flex items-center space-x-1.5">
-                                    <Checkbox
-                                      id={`htx-esign-svc-${service.value}`}
-                                      checked={services.includes(service.value)}
-                                      disabled={esignSubmitting}
-                                      onCheckedChange={(checked) => {
-                                        if (checked) {
-                                          setServices((prev) =>
-                                            prev.includes(service.value) ? prev : [...prev, service.value],
-                                          );
-                                        } else {
-                                          setServices((prev) => prev.filter((s) => s !== service.value));
-                                        }
-                                      }}
-                                    />
-                                    <Label
-                                      htmlFor={`htx-esign-svc-${service.value}`}
-                                      className="text-xs font-normal cursor-pointer"
-                                    >
-                                      {service.label}
-                                    </Label>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="flex items-start space-x-2">
-                            <Checkbox
-                              id="htx-esign-agree"
-                              checked={esignAgreed}
-                              disabled={esignSubmitting}
-                              onCheckedChange={(c) => setEsignAgreed(c === true)}
-                            />
-                            <Label
-                              htmlFor="htx-esign-agree"
-                              className="text-xs leading-relaxed font-normal cursor-pointer"
-                            >
-                              Tôi đại diện HTX xác nhận đã kiểm tra hồ sơ tài xế và đồng ý ký điện tử hoàn tất hợp đồng hợp tác này.
-                            </Label>
-                          </div>
-
-                          {!esignRejectOpen ? (
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              {approvalState !== 'approved' ? (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 text-xs"
-                                  disabled={esignSubmitting}
-                                  onClick={() => setEsignRejectOpen(true)}
-                                >
-                                  Từ chối hợp đồng
-                                </Button>
-                              ) : (
-                                <span />
-                              )}
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  className="h-8 text-xs border-emerald-600 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300"
-                                  disabled={
-                                    esignSubmitting ||
-                                    !esignAgreed ||
-                                    (esignMode === 'draw' && !esignHasDrawn) ||
-                                    (esignMode === 'saved' && !hasSavedHtxSig)
-                                  }
-                                  onClick={() => void handleHtxESign(false)}
-                                >
-                                  {esignSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                                  Chỉ ký điện tử
-                                </Button>
-                                {approvalState !== 'approved' && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                                    disabled={
-                                      esignSubmitting ||
-                                      !esignAgreed ||
-                                      services.length === 0 ||
-                                      (esignMode === 'draw' && !esignHasDrawn) ||
-                                      (esignMode === 'saved' && !hasSavedHtxSig)
-                                    }
-                                    onClick={() => void handleHtxESign(true)}
-                                  >
-                                    {esignSubmitting ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                    )}
-                                    Ký điện tử & Duyệt tài xế
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="rounded-md border border-rose-300 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/30 p-3 space-y-2">
-                              <Label htmlFor="htx-esign-reject-reason" className="text-xs font-semibold text-rose-800 dark:text-rose-300">
-                                Lý do yêu cầu tài xế ký lại hợp đồng (không từ chối hồ sơ CCCD/GPLX):
-                              </Label>
-                              <Textarea
-                                id="htx-esign-reject-reason"
-                                value={esignRejectReason}
-                                onChange={(e) => setEsignRejectReason(e.target.value)}
-                                placeholder="VD: Chữ ký mờ / thiếu nét, vui lòng ký lại rõ hơn..."
-                                rows={2}
-                                disabled={esignSubmitting}
-                                className="bg-white dark:bg-zinc-900 text-xs"
-                              />
-                              <div className="flex justify-end gap-2">
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 text-xs"
-                                  disabled={esignSubmitting}
-                                  onClick={() => {
-                                    setEsignRejectOpen(false);
-                                    setEsignRejectReason('');
-                                  }}
-                                >
-                                  Huỷ
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="destructive"
-                                  size="sm"
-                                  className="h-7 text-xs"
-                                  disabled={esignSubmitting || !esignRejectReason.trim()}
-                                  onClick={() => void handleRejectElectronicContract()}
-                                >
-                                  {esignSubmitting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                                  Xác nhận từ chối HĐ
-                                </Button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
+                        <HtxUsbTokenSignPanel
+                          driverId={driver.id}
+                          driverDisplayName={displayName}
+                          company={company}
+                          contractNumber={
+                            detail.contractNumber ?? detail.htxSignatureInfo?.contractNumber ?? null
+                          }
+                          showApproveOption={approvalState !== 'approved'}
+                          canReject={approvalState !== 'approved'}
+                          services={services}
+                          onServicesChange={setServices}
+                          internalNote={internalNote}
+                          idPrefix="htx-detail-usb"
+                          onBusyChange={setUsbSigningBusy}
+                          onSigned={handleUsbTokenSigned}
+                          onRejected={handleUsbTokenRejected}
+                        />
                       )}
                     </div>
                   ) : (
