@@ -632,14 +632,17 @@ export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null;
 
             <div className="space-y-2 border-t pt-4">
               <div className="flex items-center justify-between">
-                <h4 className="font-semibold">Hợp đồng HTX & Ký điện tử ICA</h4>
+                <h4 className="font-semibold">Hợp đồng HTX &amp; Ký số USB Token</h4>
                 {driver.htxApprovalStatus === 'HTX_APPROVED' ? (
                   <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400 flex items-center gap-1">
-                    <CheckCircle2 className="h-3 w-3" /> HTX đã ký ICA
+                    <CheckCircle2 className="h-3 w-3" />{' '}
+                    {driver.htxSignatureInfo?.method === 'USB_TOKEN_PADES'
+                      ? 'HTX đã ký số USB Token'
+                      : 'HTX đã ký ĐT'}
                   </Badge>
                 ) : driver.htxApprovalStatus === 'PENDING_HTX' ? (
                   <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
-                    Chờ HTX ký ICA
+                    Chờ HTX ký số USB
                   </Badge>
                 ) : driver.htxApprovalStatus === 'HTX_REJECTED' ? (
                   <Badge variant="destructive">HTX từ chối</Badge>
@@ -652,6 +655,10 @@ export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null;
                 <p className="text-xs text-muted-foreground">
                   HTX đã ký duyệt: {formatVnDateTime(driver.htxApprovedAt)}
                   {driver.htxSignatureInfo?.signerName && ` · Người ký: ${driver.htxSignatureInfo.signerName}`}
+                  {driver.htxSignatureInfo?.usbToken?.taxCode &&
+                    ` · MST: ${driver.htxSignatureInfo.usbToken.taxCode}`}
+                  {driver.htxSignatureInfo?.usbToken?.issuerCn &&
+                    ` · CA: ${driver.htxSignatureInfo.usbToken.issuerCn}`}
                 </p>
               )}
 

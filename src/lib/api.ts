@@ -2120,6 +2120,34 @@ export async function rotateUploadImage(key: string, degrees: number): Promise<v
 // All require an access token belonging to a TRANSPORT_COMPANY_OWNER.
 // ─────────────────────────────────────────────────────────────────────
 
+export type HtxUsbTokenInfo = {
+  mode: 'USB_LOCAL_AGENT' | 'USB_PDF_UPLOAD' | string;
+  subjectCn: string | null;
+  subjectO?: string | null;
+  issuerCn: string | null;
+  issuerO?: string | null;
+  serialNumber: string | null;
+  taxCode: string | null;
+  taxCodeMatch?: 'MATCHED' | 'MISSING_HTX_TAX_CODE' | 'NO_MST_IN_CERT' | string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  signingTime: string | null;
+  digestAlgorithm: string | null;
+  verified: boolean;
+};
+
+export type HtxSignatureInfo = {
+  signedTransportCompanyId?: string | null;
+  signerName?: string | null;
+  signedAt?: string | null;
+  driverSignedAt?: string | null;
+  method?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  usbToken?: HtxUsbTokenInfo | null;
+  [key: string]: any;
+};
+
 export type HtxDriverRow = {
   id: string;
   userId: string;
@@ -2148,7 +2176,7 @@ export type HtxDriverRow = {
   contractSignedAt?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
-  htxSignatureInfo?: any;
+  htxSignatureInfo?: HtxSignatureInfo | null;
   contractRejectionReason?: string | null;
   isCurrentHtxElectronicContract?: boolean;
   hasElectronicContract?: boolean;
@@ -2197,7 +2225,7 @@ export type HtxDriverDetail = {
   contractSignedAt?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
-  htxSignatureInfo?: any;
+  htxSignatureInfo?: HtxSignatureInfo | null;
   contractRejectionReason?: string | null;
   isCurrentHtxElectronicContract?: boolean;
   hasElectronicContract?: boolean;
@@ -2477,6 +2505,123 @@ export async function htxRejectDriverESign(
     body: JSON.stringify({ reason: reason.trim() }),
   });
   return unwrap<HtxDriverDetail>(response);
+}
+
+export type HtxUsbCertSummary = {
+  subjectCn: string;
+  subjectO: string | null;
+  issuerCn: string;
+  issuerO: string | null;
+  serialNumber: string;
+  taxCode: string | null;
+  taxCodeMatch: 'MATCHED' | 'MISSING_HTX_TAX_CODE' | 'NO_MST_IN_CERT';
+  validFrom: string;
+  validTo: string;
+};
+
+export type HtxUsbPrepareResponse = {
+  sessionId: string;
+  contractNumber: string;
+  digestSha256: string;
+  dataToSignBase64: string;
+  expiresInSec: number;
+  certSummary: HtxUsbCertSummary;
+};
+
+export type HtxUsbSignDriverResponse = HtxDriverDetail & {
+  signed: boolean;
+  approved: boolean;
+  warnings: string[];
+  approvalError: { code: string; message: string } | null;
+  usbToken: HtxUsbTokenInfo | null;
+};
+
+export async function htxDownloadUnsignedContractPdf(
+  driverId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/unsigned-pdf`, {
+    method: 'GET',
+  });
+  const blob = await response.blob();
+  const cd = response.headers.get('content-disposition') || '';
+  const match = /filename="?([^";]+)"?/i.exec(cd);
+  const filename = match?.[1]?.trim() || `hop-dong-${driverId.slice(0, 8)}.pdf`;
+  return { blob, filename };
+}
+
+export async function htxPrepareUsbTokenSign(
+  driverId: string,
+  payload: { certBase64: string; signerName?: string },
+): Promise<HtxUsbPrepareResponse> {
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-prepare`, {
+    method: 'POST',
+    body: JSON.stringify({
+      certBase64: payload.certBase64,
+      signerName: payload.signerName?.trim() || undefined,
+    }),
+  });
+  return unwrap<HtxUsbPrepareResponse>(response);
+}
+
+export async function htxCompleteUsbTokenSign(
+  driverId: string,
+  payload: {
+    sessionId: string;
+    pkcs7Base64: string;
+    approveAfterSign?: boolean;
+    enabledServices?: string[];
+    note?: string;
+  },
+): Promise<HtxUsbSignDriverResponse> {
+  const body: Record<string, unknown> = {
+    sessionId: payload.sessionId,
+    pkcs7Base64: payload.pkcs7Base64,
+    approveAfterSign: Boolean(payload.approveAfterSign),
+    note: payload.note?.trim() || undefined,
+  };
+  if (
+    payload.approveAfterSign &&
+    Array.isArray(payload.enabledServices) &&
+    payload.enabledServices.length > 0
+  ) {
+    body.enabledServices = payload.enabledServices;
+  }
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-complete`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return unwrap<HtxUsbSignDriverResponse>(response);
+}
+
+export async function htxUploadUsbSignedPdf(
+  driverId: string,
+  file: File,
+  opts: {
+    signerName?: string;
+    approveAfterSign?: boolean;
+    enabledServices?: string[];
+    note?: string;
+  } = {},
+): Promise<HtxUsbSignDriverResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (opts.signerName?.trim()) {
+    formData.append('signerName', opts.signerName.trim());
+  }
+  if (opts.approveAfterSign !== undefined) {
+    formData.append('approveAfterSign', String(Boolean(opts.approveAfterSign)));
+  }
+  if (opts.approveAfterSign && Array.isArray(opts.enabledServices) && opts.enabledServices.length > 0) {
+    formData.append('enabledServices', JSON.stringify(opts.enabledServices));
+  }
+  if (opts.note?.trim()) {
+    formData.append('note', opts.note.trim());
+  }
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-upload`, {
+    method: 'POST',
+    body: formData,
+  });
+  return unwrap<HtxUsbSignDriverResponse>(response);
 }
 
 export async function htxUploadDriverLinkedContract(
