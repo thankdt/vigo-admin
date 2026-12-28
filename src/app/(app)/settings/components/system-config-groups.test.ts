@@ -166,6 +166,7 @@ describe('HIDDEN_CONFIG_KEYS', () => {
       { key: 'PRICING_BASE_FARE', value: '1' },
       { key: 'PRICING_MODE', value: 'km' },
       { key: 'PRICING_KM_TABLES', value: '{}' },
+      { key: 'PRICING_HOLIDAY_RULES', value: '{}' },
       { key: 'PRICING_BASE_PRICE', value: '15000' },
       { key: 'PRICING_RIDE_5SEAT_PER_KM', value: '12000' },
     ];
