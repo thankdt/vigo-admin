@@ -651,6 +651,15 @@ export function DriverDetailDialog({ driver, onClose }: { driver: Driver | null;
                 )}
               </div>
 
+              {driver.htxSignatureInfo?.contractNumber && (
+                <p className="text-xs text-muted-foreground">
+                  Số hợp đồng:{' '}
+                  <span className="font-medium text-foreground font-mono">
+                    {driver.htxSignatureInfo.contractNumber}
+                  </span>
+                </p>
+              )}
+
               {driver.htxApprovedAt && (
                 <p className="text-xs text-muted-foreground">
                   HTX đã ký duyệt: {formatVnDateTime(driver.htxApprovedAt)}

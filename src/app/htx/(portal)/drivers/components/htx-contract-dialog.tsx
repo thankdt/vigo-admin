@@ -27,6 +27,7 @@ import {
 import type { TransportCompany } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
 import {
+  HtxContractNumberBox,
   HtxUsbSignatureVerifiedCard,
   HtxUsbTokenSignPanel,
 } from './htx-usb-token-sign-panel';
@@ -241,12 +242,30 @@ export function HtxContractDialog({
             </div>
           )}
 
+          {/* Ô nhập / cập nhật Số hợp đồng do HTX cấp */}
+          <HtxContractNumberBox
+            driverId={driver.id}
+            contractNumber={
+              effective.contractNumber ?? effective.htxSignatureInfo?.contractNumber ?? null
+            }
+            locked={isApproved}
+            isBanned={isBanned}
+            idPrefix="htx-contract-dialog-no"
+            onSaved={(updated) => {
+              setDetail(updated);
+              onSuccess();
+            }}
+          />
+
           {/* Khu vực ký số đại diện HTX bằng USB Token */}
           {canActOnPending && (
             <HtxUsbTokenSignPanel
               driverId={driver.id}
               driverDisplayName={effective.fullName ?? effective.phone ?? 'Tài xế'}
               company={company}
+              contractNumber={
+                effective.contractNumber ?? effective.htxSignatureInfo?.contractNumber ?? null
+              }
               showApproveOption={false}
               canReject={!effective.isApproved}
               idPrefix="htx-contract-usb"

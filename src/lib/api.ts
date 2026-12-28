@@ -2138,6 +2138,8 @@ export type HtxUsbTokenInfo = {
 
 export type HtxSignatureInfo = {
   signedTransportCompanyId?: string | null;
+  contractNumber?: string | null;
+  contractNumberUpdatedAt?: string | null;
   signerName?: string | null;
   signedAt?: string | null;
   driverSignedAt?: string | null;
@@ -2174,6 +2176,7 @@ export type HtxDriverRow = {
   contractSignatureUrl?: string | null;
   contractSignatureSignedUrl?: string | null;
   contractSignedAt?: string | null;
+  contractNumber?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: HtxSignatureInfo | null;
@@ -2223,6 +2226,7 @@ export type HtxDriverDetail = {
   contractSignatureUrl?: string | null;
   contractSignatureSignedUrl?: string | null;
   contractSignedAt?: string | null;
+  contractNumber?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
   htxSignatureInfo?: HtxSignatureInfo | null;
@@ -2536,10 +2540,25 @@ export type HtxUsbSignDriverResponse = HtxDriverDetail & {
   usbToken: HtxUsbTokenInfo | null;
 };
 
+export async function htxSetDriverContractNumber(
+  driverId: string,
+  contractNumber: string,
+): Promise<HtxDriverDetail> {
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/contract-number`, {
+    method: 'POST',
+    body: JSON.stringify({ contractNumber: contractNumber.trim() }),
+  });
+  return unwrap<HtxDriverDetail>(response);
+}
+
 export async function htxDownloadUnsignedContractPdf(
   driverId: string,
+  contractNumber?: string,
 ): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/unsigned-pdf`, {
+  const q = contractNumber?.trim()
+    ? `?contractNumber=${encodeURIComponent(contractNumber.trim())}`
+    : '';
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/unsigned-pdf${q}`, {
     method: 'GET',
   });
   const blob = await response.blob();
@@ -2551,13 +2570,14 @@ export async function htxDownloadUnsignedContractPdf(
 
 export async function htxPrepareUsbTokenSign(
   driverId: string,
-  payload: { certBase64: string; signerName?: string },
+  payload: { certBase64: string; signerName?: string; contractNumber?: string },
 ): Promise<HtxUsbPrepareResponse> {
   const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-prepare`, {
     method: 'POST',
     body: JSON.stringify({
       certBase64: payload.certBase64,
       signerName: payload.signerName?.trim() || undefined,
+      contractNumber: payload.contractNumber?.trim() || undefined,
     }),
   });
   return unwrap<HtxUsbPrepareResponse>(response);
@@ -2598,6 +2618,7 @@ export async function htxUploadUsbSignedPdf(
   file: File,
   opts: {
     signerName?: string;
+    contractNumber?: string;
     approveAfterSign?: boolean;
     enabledServices?: string[];
     note?: string;
@@ -2607,6 +2628,9 @@ export async function htxUploadUsbSignedPdf(
   formData.append('file', file);
   if (opts.signerName?.trim()) {
     formData.append('signerName', opts.signerName.trim());
+  }
+  if (opts.contractNumber?.trim()) {
+    formData.append('contractNumber', opts.contractNumber.trim());
   }
   if (opts.approveAfterSign !== undefined) {
     formData.append('approveAfterSign', String(Boolean(opts.approveAfterSign)));
@@ -2855,6 +2879,7 @@ export type PublicLinkedContractLookupResult = {
   maskedName: string;
   maskedPlate: string | null;
   requiresPlateVerify: boolean;
+  hasContractNumber?: boolean;
   isApproved: boolean;
   isBanned: boolean;
   hasSubmittedContract: boolean;
@@ -2871,7 +2896,8 @@ export type PublicLinkedContractLookupResult = {
 };
 
 export type PublicLinkedESignPreview = {
-  contractNumber: string;
+  contractNumber: string | null;
+  hasContractNumber?: boolean;
   signDate: string;
   linkedHtx: {
     id: string;

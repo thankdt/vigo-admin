@@ -2289,6 +2289,15 @@ export function DriversTable() {
                 )}
               </div>
 
+              {viewDriver.htxSignatureInfo?.contractNumber && (
+                <p className="text-xs text-muted-foreground">
+                  Số hợp đồng:{' '}
+                  <span className="font-medium text-foreground font-mono">
+                    {viewDriver.htxSignatureInfo.contractNumber}
+                  </span>
+                </p>
+              )}
+
               {viewDriver.htxApprovedAt && (
                 <p className="text-xs text-muted-foreground">
                   HTX đã ký duyệt: {formatVnDateTime(viewDriver.htxApprovedAt)}

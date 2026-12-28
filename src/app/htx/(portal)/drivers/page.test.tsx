@@ -14,6 +14,7 @@ vi.mock('@/lib/api', () => ({
   htxUploadDriverLinkedContract: vi.fn(),
   htxDeleteDriverLinkedContract: vi.fn(),
   htxRejectDriverESign: vi.fn(),
+  htxSetDriverContractNumber: vi.fn(),
   htxDownloadUnsignedContractPdf: vi.fn(),
   htxPrepareUsbTokenSign: vi.fn(),
   htxCompleteUsbTokenSign: vi.fn(),

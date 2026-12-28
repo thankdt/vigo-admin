@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { HtxBanConfirmDialog, HtxUnbanConfirmDialog } from './htx-ban-dialogs';
 import {
+  HtxContractNumberBox,
   HtxUsbSignatureVerifiedCard,
   HtxUsbTokenSignPanel,
 } from './htx-usb-token-sign-panel';
@@ -694,6 +695,21 @@ export function HtxDriverDetailDialog({
                     )}
                   </div>
 
+                  {/* Ô nhập / cập nhật Số hợp đồng do HTX cấp */}
+                  <HtxContractNumberBox
+                    driverId={driver.id}
+                    contractNumber={
+                      detail.contractNumber ?? detail.htxSignatureInfo?.contractNumber ?? null
+                    }
+                    locked={isElectronicApproved}
+                    isBanned={isBanned}
+                    idPrefix="htx-detail-contract-no"
+                    onSaved={(updated) => {
+                      setDetail(updated);
+                      onSuccess();
+                    }}
+                  />
+
                   {isCurrentElectronic ? (
                     <div className="space-y-3">
                       {detail.contractSignedAt && (
@@ -741,6 +757,9 @@ export function HtxDriverDetailDialog({
                           driverId={driver.id}
                           driverDisplayName={displayName}
                           company={company}
+                          contractNumber={
+                            detail.contractNumber ?? detail.htxSignatureInfo?.contractNumber ?? null
+                          }
                           showApproveOption={approvalState !== 'approved'}
                           canReject={approvalState !== 'approved'}
                           services={services}

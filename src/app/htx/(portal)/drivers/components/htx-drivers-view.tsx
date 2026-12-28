@@ -517,7 +517,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
           <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
-            placeholder="Tên, SĐT, biển số..."
+            placeholder="Tên, SĐT, biển số, số HĐ..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
@@ -689,6 +689,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                       className="text-center whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      <div className="flex flex-col items-center gap-1">
                       {isLinkedView ? (
                         d.isCurrentHtxElectronicContract && d.htxApprovalStatus === 'HTX_APPROVED' ? (
                           <Button
@@ -772,6 +773,19 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                       ) : (
                         <span className="text-xs text-muted-foreground whitespace-nowrap">Chưa nộp</span>
                       )}
+                      {(d.contractNumber || d.htxSignatureInfo?.contractNumber) ? (
+                        <span
+                          className="text-[11px] font-mono text-muted-foreground max-w-[150px] truncate"
+                          title={`Số HĐ: ${d.contractNumber || d.htxSignatureInfo?.contractNumber}`}
+                        >
+                          Số: {d.contractNumber || d.htxSignatureInfo?.contractNumber}
+                        </span>
+                      ) : isLinkedView && !d.hasLinkedContract && !d.isApproved ? (
+                        <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                          Chưa cấp số HĐ
+                        </span>
+                      ) : null}
+                      </div>
                     </TableCell>
                     <TableCell data-label="Chuyến · Thu nhập" className="text-right tabular-nums whitespace-nowrap">
                       <div className="font-medium">

@@ -59,6 +59,7 @@ const baseLookup = {
   maskedName: 'Nguyễn *** Nam',
   maskedPlate: '35H-*****',
   requiresPlateVerify: true,
+  hasContractNumber: true,
   isApproved: false,
   isBanned: false,
   hasSubmittedContract: false,
@@ -75,7 +76,8 @@ const baseLookup = {
 };
 
 const basePreview = {
-  contractNumber: 'HDLK-2026/12B879-DRV111',
+  contractNumber: '05/2026/HĐHT-AM',
+  hasContractNumber: true,
   signDate: 'Ngày 25 tháng 12 năm 2026',
   linkedHtx: {
     id: baseHtx.id,
@@ -148,7 +150,7 @@ describe('HtxPublicContractSubmitPage', () => {
     mockPublicLookup.mockResolvedValue(baseLookup);
     mockPublicPreviewESign.mockResolvedValue(basePreview);
     mockPublicSignESign.mockResolvedValue({
-      contractNumber: 'HDLK-2026/12B879-DRV111',
+      contractNumber: '05/2026/HĐHT-AM',
       contractSignedAt: '2026-12-25T09:00:00.000Z',
       htxApprovalStatus: 'PENDING_HTX',
       contractPdfUrl: 'contracts/htx-driver/drv-1/tc-1-170000.pdf',
@@ -173,7 +175,7 @@ describe('HtxPublicContractSubmitPage', () => {
     await waitFor(() =>
       expect(mockPublicPreviewESign).toHaveBeenCalledWith('0912345678', '2577'),
     );
-    expect(await screen.findByText(/HDLK-2026\/12B879-DRV111/)).toBeInTheDocument();
+    expect(await screen.findByText(/05\/2026\/HĐHT-AM/)).toBeInTheDocument();
     expect(screen.getByText('HTX Gốc Ninh Bình')).toBeInTheDocument();
     expect(screen.getByText('1. Điều khoản phạm vi hợp tác.')).toBeInTheDocument();
 
@@ -271,6 +273,25 @@ describe('HtxPublicContractSubmitPage', () => {
     expect(
       await screen.findByText(/chưa có đủ biển số xe hợp lệ trên app ViGo/i),
     ).toBeInTheDocument();
+  });
+
+  it('hiển thị thông báo Chờ HTX cấp số hợp đồng và ẩn form ký khi HTX chưa cấp số HĐ', async () => {
+    const user = userEvent.setup();
+    mockPublicLookup.mockResolvedValue({
+      ...baseLookup,
+      hasContractNumber: false,
+      canElectronicSign: false,
+    });
+
+    render(<HtxPublicContractSubmitPage />);
+    await user.type(screen.getByPlaceholderText(/0912345678/i), '0912345678');
+    await user.click(screen.getByRole('button', { name: /Tra cứu hồ sơ/i }));
+
+    expect(
+      await screen.findByText(/chưa cấp số hợp đồng cho hồ sơ của bạn/i),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/Chờ HTX cấp số hợp đồng/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByLabelText(/4 số cuối biển số/i)).not.toBeInTheDocument();
   });
 
   it('chuyển sang tab Tải ảnh/PDF bản giấy: giữ nguyên luồng nộp tệp và bắt buộc 4 số cuối biển số', async () => {

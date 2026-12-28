@@ -18,6 +18,7 @@ vi.mock('@/lib/api', () => ({
   htxUploadDriverLinkedContract: vi.fn(),
   htxDeleteDriverLinkedContract: vi.fn(),
   htxRejectDriverESign: vi.fn(),
+  htxSetDriverContractNumber: vi.fn(),
   htxDownloadUnsignedContractPdf: vi.fn(),
   htxPrepareUsbTokenSign: vi.fn(),
   htxCompleteUsbTokenSign: vi.fn(),
@@ -51,6 +52,7 @@ import {
   htxListDrivers,
   htxPrepareUsbTokenSign,
   htxRejectDriverESign,
+  htxSetDriverContractNumber,
   htxUploadUsbSignedPdf,
   type HtxDriverDetail,
   type HtxDriverRow,
@@ -254,6 +256,7 @@ describe('HtxLinkedDriversPage', () => {
       ...linkedDetailBase,
       linkedContractFiles: [],
       hasLinkedContract: false,
+      contractNumber: '05/2026/HĐHT-AM',
       htxApprovalStatus: 'PENDING_HTX',
       isCurrentHtxElectronicContract: true,
       hasElectronicContract: false,
@@ -334,6 +337,7 @@ describe('HtxLinkedDriversPage', () => {
       expect(htxPrepareUsbTokenSign).toHaveBeenCalledWith('drv-linked-1', {
         certBase64: mockCert.certBase64,
         signerName: 'Trần Văn Hùng',
+        contractNumber: '05/2026/HĐHT-AM',
       }),
     );
     expect(signCmsWithVigoSigner).toHaveBeenCalledWith('THUMB-01', 'UERGX0JZVEU=');
@@ -359,6 +363,7 @@ describe('HtxLinkedDriversPage', () => {
       ...linkedDetailBase,
       linkedContractFiles: [],
       hasLinkedContract: false,
+      contractNumber: '05/2026/HĐHT-AM',
       htxApprovalStatus: 'PENDING_HTX',
       isCurrentHtxElectronicContract: true,
       contractPdfSignedUrl: 'https://r2.example/driver-only.pdf',
@@ -442,6 +447,7 @@ describe('HtxLinkedDriversPage', () => {
       ...linkedDetailBase,
       linkedContractFiles: [],
       hasLinkedContract: false,
+      contractNumber: '05/2026/HĐHT-AM',
       htxApprovalStatus: 'PENDING_HTX',
       isCurrentHtxElectronicContract: true,
     };
@@ -483,6 +489,7 @@ describe('HtxLinkedDriversPage', () => {
       ...linkedDetailBase,
       linkedContractFiles: [],
       hasLinkedContract: false,
+      contractNumber: '05/2026/HĐHT-AM',
       htxApprovalStatus: 'PENDING_HTX',
       isCurrentHtxElectronicContract: true,
     };
@@ -533,7 +540,10 @@ describe('HtxLinkedDriversPage', () => {
       within(dialog).getByRole('button', { name: /Tải PDF hợp đồng chưa ký/i }),
     );
     await waitFor(() =>
-      expect(htxDownloadUnsignedContractPdf).toHaveBeenCalledWith('drv-linked-1'),
+      expect(htxDownloadUnsignedContractPdf).toHaveBeenCalledWith(
+        'drv-linked-1',
+        '05/2026/HĐHT-AM',
+      ),
     );
 
     const fileInput = dialog.querySelector('input[type="file"][accept*="pdf"]') as HTMLInputElement;
@@ -550,11 +560,37 @@ describe('HtxLinkedDriversPage', () => {
       expect(htxUploadUsbSignedPdf).toHaveBeenCalledWith(
         'drv-linked-1',
         signedFile,
-        expect.objectContaining({ approveAfterSign: false }),
+        expect.objectContaining({
+          contractNumber: '05/2026/HĐHT-AM',
+          approveAfterSign: false,
+        }),
       ),
     );
 
     createObjectUrlSpy.mockRestore();
     revokeObjectUrlSpy.mockRestore();
+  });
+
+  it('Chủ HTX nhập và lưu Số hợp đồng cho tài xế ngay trong hộp thoại hồ sơ trước khi tài xế ký', async () => {
+    const user = userEvent.setup();
+    vi.mocked(htxSetDriverContractNumber).mockResolvedValue({
+      ...linkedDetailBase,
+      contractNumber: '12/2026/HĐHT-AM',
+      htxSignatureInfo: { contractNumber: '12/2026/HĐHT-AM' },
+    });
+
+    render(<HtxLinkedDriversPage />);
+    await screen.findByText('Vũ Anh Chiến');
+    await user.click(screen.getByRole('button', { name: /Xem hồ sơ/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    const input = await within(dialog).findByLabelText(/Số hợp đồng HTX cấp/i);
+    await user.type(input, '12/2026/HĐHT-AM');
+    await user.click(within(dialog).getByRole('button', { name: /Lưu số HĐ/i }));
+
+    await waitFor(() =>
+      expect(htxSetDriverContractNumber).toHaveBeenCalledWith('drv-linked-1', '12/2026/HĐHT-AM'),
+    );
+    expect(await within(dialog).findByText('12/2026/HĐHT-AM')).toBeInTheDocument();
   });
 });

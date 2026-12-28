@@ -322,10 +322,18 @@ function ContractSubmitContent() {
     lookup?.isCurrentHtxElectronicContract && lookup.htxApprovalStatus === 'HTX_REJECTED',
   );
   const isHtxInactive = lookup?.htx?.isActive === false;
+  const waitingContractNumber = Boolean(
+    lookup &&
+      lookup.hasContractNumber === false &&
+      !lookup.isApproved &&
+      !isElectronicApproved &&
+      !isHtxInactive,
+  );
   const shouldShowPlateVerifyForm = Boolean(
     lookup &&
       lookup.requiresPlateVerify &&
       !isHtxInactive &&
+      !waitingContractNumber &&
       (!lookup.isApproved || lookup.isCurrentHtxElectronicContract),
   );
 
@@ -349,6 +357,9 @@ function ContractSubmitContent() {
           Đã nộp {lookup.submittedFileCount} tệp · Chờ HTX duyệt
         </Badge>
       );
+    }
+    if (waitingContractNumber) {
+      return <Badge className="bg-amber-100 text-amber-800">Chờ HTX cấp số hợp đồng</Badge>;
     }
     return <Badge className="bg-amber-100 text-amber-800">Chưa nộp hợp đồng</Badge>;
   };
@@ -617,7 +628,24 @@ function ContractSubmitContent() {
                       </div>
                     )}
 
-                    {!isHtxInactive && !lookup.requiresPlateVerify ? (
+                    {waitingContractNumber ? (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30 p-4 space-y-1.5 text-sm text-amber-900 dark:text-amber-200">
+                        <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                          Chờ HTX cấp số hợp đồng
+                        </div>
+                        <p className="text-xs leading-relaxed">
+                          Hợp tác xã <strong>{lookup.htx.name}</strong> chưa cấp số hợp đồng cho hồ sơ của bạn. Vui lòng liên hệ HTX
+                          {lookup.htx.htxHotline ? (
+                            <>
+                              {' '}
+                              (SĐT/Hotline: <strong>{lookup.htx.htxHotline}</strong>)
+                            </>
+                          ) : null}{' '}
+                          cung cấp thông tin để được cấp số hợp đồng, sau đó quay lại tải lại trang này để ký điện tử.
+                        </p>
+                      </div>
+                    ) : !isHtxInactive && !lookup.requiresPlateVerify ? (
                       <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30 p-4 space-y-2 text-sm text-amber-900 dark:text-amber-200">
                         <div className="flex items-start gap-2">
                           <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
@@ -701,7 +729,10 @@ function ContractSubmitContent() {
                                   HỢP ĐỒNG HỢP TÁC LIÊN KẾT VẬN TẢI
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  Số: <span className="font-medium text-foreground">{esignPreview.contractNumber}/HĐLK/HTX-LX</span>
+                                  Số:{' '}
+                                  <span className="font-medium text-foreground">
+                                    {esignPreview.contractNumber || '(Chờ HTX cấp số hợp đồng)'}
+                                  </span>
                                   {' · '}
                                   {esignPreview.signDate}
                                 </div>

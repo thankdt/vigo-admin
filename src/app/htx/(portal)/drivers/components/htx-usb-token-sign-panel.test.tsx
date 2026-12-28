@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@/lib/api', () => ({
+  htxSetDriverContractNumber: vi.fn(),
   htxDownloadUnsignedContractPdf: vi.fn(),
   htxPrepareUsbTokenSign: vi.fn(),
   htxCompleteUsbTokenSign: vi.fn(),
@@ -69,6 +70,7 @@ describe('HtxUsbTokenSignPanel & HtxUsbSignatureVerifiedCard', () => {
         driverId="drv-1"
         driverDisplayName="Lái xe A"
         company={{ id: 'tc-1', name: 'HTX A', taxCode: '0109998888' } as any}
+        contractNumber="05/2026/HĐHT-AM"
         showApproveOption={true}
         services={['RIDE']}
         onServicesChange={vi.fn()}
@@ -108,6 +110,7 @@ describe('HtxUsbTokenSignPanel & HtxUsbSignatureVerifiedCard', () => {
         driverId="drv-1"
         driverDisplayName="Lái xe A"
         company={{ id: 'tc-1', name: 'HTX A', taxCode: '0109998888' } as any}
+        contractNumber="05/2026/HĐHT-AM"
         showApproveOption={false}
         onSigned={vi.fn()}
       />,
@@ -150,5 +153,42 @@ describe('HtxUsbTokenSignPanel & HtxUsbSignatureVerifiedCard', () => {
     expect(screen.getByText('0109998888')).toBeInTheDocument();
     expect(screen.getByText('VNPT Certification Authority')).toBeInTheDocument();
     expect(screen.getByText('540100AABBCCDD01')).toBeInTheDocument();
+  });
+
+  it('chặn ký số USB Token và hiện cảnh báo khi HTX chưa cấp số hợp đồng', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listVigoSignerCertificates).mockResolvedValue([
+      {
+        thumbprint: 'OK-CERT',
+        subject: 'CN=HTX A, UID=MST:0109998888',
+        cn: 'HTX A',
+        issuer: 'VNPT-CA',
+        serialNumber: '1122',
+        taxCode: '0109998888',
+        validFrom: '2026-01-01T00:00:00Z',
+        validTo: '2028-01-01T00:00:00Z',
+        isExpired: false,
+        certBase64: 'CCC',
+      },
+    ]);
+
+    render(
+      <HtxUsbTokenSignPanel
+        driverId="drv-1"
+        driverDisplayName="Lái xe A"
+        company={{ id: 'tc-1', name: 'HTX A', taxCode: '0109998888' } as any}
+        contractNumber={null}
+        showApproveOption={false}
+        onSigned={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/Vui lòng nhập và bấm/i),
+    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Tôi đại diện HTX xác nhận/i));
+    expect(
+      screen.getByRole('button', { name: /Ký số bằng USB Token/i }),
+    ).toBeDisabled();
   });
 });
