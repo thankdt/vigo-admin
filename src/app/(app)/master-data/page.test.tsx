@@ -19,13 +19,17 @@ vi.mock('./components/special-zones-manager', () => ({
   SpecialZonesManager: () => <div data-testid="special-zones-manager">special-zones</div>,
 }));
 
+vi.mock('./components/holiday-pricing-manager', () => ({
+  HolidayPricingManager: () => <div data-testid="holiday-pricing-manager">holiday-pricing</div>,
+}));
+
 import MasterDataPage from './page';
 
 describe('MasterDataPage — khung trang', () => {
-  it('bốn tab: "Điều chỉnh khu vực", "Bảng giá theo km", "Sân bay & đồng giá", "Nhóm xã"; không còn Tuyến đường / Bảng giá', () => {
+  it('năm tab: "Điều chỉnh khu vực", "Bảng giá theo km", "Sân bay & đồng giá", "Giá ngày lễ", "Nhóm xã"; không còn Tuyến đường / Bảng giá', () => {
     render(<MasterDataPage />);
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
-    expect(tabs).toEqual(['Điều chỉnh khu vực', 'Bảng giá theo km', 'Sân bay & đồng giá', 'Nhóm xã']);
+    expect(tabs).toEqual(['Điều chỉnh khu vực', 'Bảng giá theo km', 'Sân bay & đồng giá', 'Giá ngày lễ', 'Nhóm xã']);
     expect(screen.queryByRole('tab', { name: 'Tuyến đường' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Bảng giá' })).not.toBeInTheDocument();
   });
@@ -48,6 +52,14 @@ describe('MasterDataPage — khung trang', () => {
     render(<MasterDataPage />);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Vùng & Giá khu vực');
     expect(screen.queryByText(/tuyến/i)).not.toBeInTheDocument();
+  });
+
+  it('tab "Giá ngày lễ" hiện màn lịch ngày lễ khi được chọn', async () => {
+    const user = userEvent.setup();
+    render(<MasterDataPage />);
+    expect(screen.queryByTestId('holiday-pricing-manager')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Giá ngày lễ' }));
+    expect(screen.getByTestId('holiday-pricing-manager')).toBeInTheDocument();
   });
 
   it('mô tả trang nhắc tới đồng giá sân bay (trang không còn chỉ nói về nhóm xã và giá theo phường/xã)', () => {

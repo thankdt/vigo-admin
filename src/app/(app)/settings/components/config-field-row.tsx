@@ -1,10 +1,11 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { ExternalLink, Loader2, Save, Undo2 } from 'lucide-react';
+import { CalendarDays, ExternalLink, Loader2, Save, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SystemConfig } from '@/lib/types';
 import {
@@ -55,6 +56,8 @@ export function ConfigFieldRow({
   // hành vi cũ — `isMapStyle` false ⇒ không render thêm gì, layout không đổi.
   const isMapStyle = MAP_STYLE_KEY_RE.test(config.key);
   const isWeekdayCommission = config.key === BOOKING_WEEKDAY_COMMISSION_RATE_KEY;
+  const isHolidayConfigKey =
+    config.key === 'PRICING_EXTRA_HOLIDAY_DATES' || config.key === 'PRICING_HOLIDAY_SURCHARGE';
   // Cờ bật/tắt ⇒ nút gạt thay ô gõ (gõ "true"/"false" bằng bàn phím tiếng Việt rất
   // dễ ra chuỗi sai mà backend đọc thành TẮT). Nhận diện theo `config.value` —
   // snapshot SERVER, không phải `value` đang sửa — để ô không nhảy qua lại giữa
@@ -174,6 +177,15 @@ export function ConfigFieldRow({
           <p className="mt-1 break-words text-xs text-muted-foreground">
             URL này được trả qua endpoint công khai — coi như khoá đã công khai.
           </p>
+        )}
+        {isHolidayConfigKey && (
+          <Link
+            href="/master-data?tab=holidays"
+            className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-2 hover:opacity-80"
+          >
+            <CalendarDays className="h-3.5 w-3.5" />
+            Mở lịch giá ngày lễ thông minh →
+          </Link>
         )}
       </div>
 

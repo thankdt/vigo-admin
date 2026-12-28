@@ -1,6 +1,12 @@
 'use client';
 import type { DriverPresence } from './driver-presence';
 import { KM_TABLES_KEY, serializeKmTables, type KmTables, type KmTablesResponse } from '@/lib/km-tables';
+import {
+  HOLIDAY_PRICING_RULES_KEY,
+  serializeHolidayPricingConfig,
+  type HolidayPricingConfig,
+  type HolidayPricingResponse,
+} from '@/lib/holiday-pricing';
 import { Driver, User, Booking, AdminUnit, Route, BookingStatus, SystemConfig, Promotion, PromotionAssignee, VoucherCampaign, VoucherCampaignStats, ScheduledNotification, NotificationTargetType, NotificationTargetData, NotificationAudience, News, Banner, TransportCompany, AppPopup, DriverFeedback, LeakageTraceRow, LeakageTraceStatus, LeakageVerdict, DriverCancelStat, DriverCancelTrip, DriverCancelCheckStatus, DriverCancelCheckEvent, CustomerCallStatus, CustomerCallFilter, TestTripFilter, DuplicateTripFilter, AdminCreatedTripFilter, BookingCustomerCallEvent, AdminMe, AdminRole, FunctionOverride, FunctionCatalogItem, AdminAssignmentUser, DriverReputation, DriverTripRating, DriverReputationRanking, RecentDriverRating, DriverTeamStage, TeamMemberState, TeamProvinceRow, TeamDriverRow, TeamSummary, DriverTeamEvent, DriverTeamDetail, TeamOwner, TeamMemberRow, PricingMacroRule, PricingMacroRulePage, PricingMacroRuleHistoryResponse, SavedPricingMacroRule, MacroBandWarnings, BulkCreatePricingMacroRulesRequest, BulkCreatePricingMacroRulesResult, BulkDeletePricingMacroRulesResult, BulkDisablePricingMacroRulesResult, ProvinceOption, WardOption, SimulatePricingMacroDto, SimulatePricingMacroResult, SpecialZone, SpecialZoneFlatPrice, UpsertSpecialZoneFlatPriceRequest, WardGroup, UpsertWardGroupRequest, WardLegacyProvince, WardLegacyWard } from '@/lib/types';
 import type { DriverOnlineState } from '@/lib/driver-presence';
 import {
@@ -1694,6 +1700,23 @@ export async function getKmTables(): Promise<KmTablesResponse> {
 
 export async function saveKmTables(version: number, tables: KmTables): Promise<void> {
   await updateSystemConfig(KM_TABLES_KEY, serializeKmTables(version, tables), 'Bảng giá theo km (ghép / bao xe 4–5 chỗ / bao xe 7 chỗ)');
+}
+
+export async function getHolidayPricing(year?: number): Promise<HolidayPricingResponse> {
+  const qs = typeof year === 'number' && Number.isInteger(year) ? `?year=${year}` : '';
+  const response = await fetchWithAuth(`/master-data/holiday-pricing${qs}`);
+  return unwrap<HolidayPricingResponse>(response);
+}
+
+export async function saveHolidayPricing(
+  version: number,
+  config: HolidayPricingConfig,
+): Promise<void> {
+  await updateSystemConfig(
+    HOLIDAY_PRICING_RULES_KEY,
+    serializeHolidayPricingConfig(version, config),
+    'Lịch phụ phí ngày lễ theo ngày / khoảng ngày (JSON — chỉnh tại Vùng & Giá khu vực → Giá ngày lễ)',
+  );
 }
 
 // Promotions API
