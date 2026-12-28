@@ -495,7 +495,48 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
         </Card>
       )}
 
-      {!isLinkedView && company && usbTokenBanner}
+      {!isLinkedView && company && (
+        <Card className="p-3.5 border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/15 space-y-3">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex items-center gap-2">
+                <FileSignature className="h-4 w-4 text-emerald-600 shrink-0" />
+                <h2 className="text-sm font-semibold">Link ký hợp đồng điện tử cho tài xế</h2>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Bấm nút <strong>Cấp số HĐ</strong> ở cột Hợp đồng (hoặc trong Hồ sơ tài xế) để nhập số hợp đồng, sau đó gửi link dưới đây cho tài xế ký điện tử.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() => void handleCopyText(publicSubmitLink, 'link ký hợp đồng')}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy link gửi tài xế
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-8 text-xs gap-1.5"
+                onClick={() =>
+                  void handleCopyText(
+                    `Chào anh/chị tài xế, sau khi ${company.name || 'HTX'} cấp số hợp đồng, anh/chị vui lòng bấm vào link dưới đây để ký điện tử hợp đồng:\n${publicSubmitLink}\n(Nhập SĐT đăng ký app ViGo và 4 số cuối biển số xe để xác nhận nhé ạ!)`,
+                    'tin nhắn mẫu gửi nhóm Zalo',
+                  )
+                }
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Copy tin nhắn Zalo
+              </Button>
+            </div>
+          </div>
+          {usbTokenBanner}
+        </Card>
+      )}
 
       <Tabs value={tab} onValueChange={onTabChange}>
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
@@ -741,7 +782,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                             Chưa nộp HĐ
                           </Button>
                         )
-                      ) : d.htxApprovalStatus === 'PENDING_HTX' ? (
+                      ) : d.isCurrentHtxElectronicContract !== false && d.htxApprovalStatus === 'PENDING_HTX' ? (
                         <Button
                           size="sm"
                           className="bg-amber-600 hover:bg-amber-700 text-white h-7 text-xs gap-1 shadow-sm whitespace-nowrap"
@@ -753,7 +794,7 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                           <FileSignature className="h-3.5 w-3.5 shrink-0" />
                           Ký số USB
                         </Button>
-                      ) : d.htxApprovalStatus === 'HTX_APPROVED' ? (
+                      ) : d.isCurrentHtxElectronicContract !== false && d.htxApprovalStatus === 'HTX_APPROVED' ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -766,25 +807,80 @@ export function HtxDriversView({ scope = 'direct' }: HtxDriversViewProps) {
                           <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
                           {d.htxSignatureInfo?.method === 'USB_TOKEN_PADES' ? 'Đã ký số' : 'Đã ký ĐT'}
                         </Button>
-                      ) : d.htxApprovalStatus === 'HTX_REJECTED' ? (
-                        <Badge variant="outline" className="border-red-400 text-red-600 text-xs whitespace-nowrap">
-                          Từ chối
-                        </Badge>
+                      ) : d.isCurrentHtxElectronicContract !== false && d.htxApprovalStatus === 'HTX_REJECTED' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs border-red-400 text-red-600 gap-1 hover:bg-red-50 whitespace-nowrap"
+                          onClick={() => {
+                            setSelectedContractDriver(d);
+                            setIsContractOpen(true);
+                          }}
+                        >
+                          <XCircle className="h-3.5 w-3.5 shrink-0" />
+                          HĐ ĐT bị từ chối
+                        </Button>
+                      ) : (d.linkedContractFiles?.length ?? 0) > 0 ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs border-green-600 text-green-700 dark:text-green-400 gap-1 hover:bg-green-50 whitespace-nowrap"
+                          onClick={openProfile}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-green-600 shrink-0" />
+                          Đã nộp ({d.linkedContractFiles?.length || 1} tệp)
+                        </Button>
+                      ) : !d.isApproved && !d.isBanned ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className={cn(
+                            'h-7 text-xs gap-1 whitespace-nowrap',
+                            (d.contractNumber !== undefined
+                              ? d.contractNumber
+                              : d.htxSignatureInfo?.contractNumber)
+                              ? 'border-blue-400 text-blue-700 dark:text-blue-400 hover:bg-blue-50'
+                              : 'border-amber-400 text-amber-700 dark:text-amber-400 hover:bg-amber-50',
+                          )}
+                          onClick={() => {
+                            setSelectedContractDriver(d);
+                            setIsContractOpen(true);
+                          }}
+                        >
+                          <FileSignature className="h-3.5 w-3.5 shrink-0" />
+                          {(d.contractNumber !== undefined
+                            ? d.contractNumber
+                            : d.htxSignatureInfo?.contractNumber)
+                            ? 'Chờ tài xế ký'
+                            : 'Cấp số HĐ'}
+                        </Button>
                       ) : (
                         <span className="text-xs text-muted-foreground whitespace-nowrap">Chưa nộp</span>
                       )}
-                      {(d.contractNumber || d.htxSignatureInfo?.contractNumber) ? (
-                        <span
-                          className="text-[11px] font-mono text-muted-foreground max-w-[150px] truncate"
-                          title={`Số HĐ: ${d.contractNumber || d.htxSignatureInfo?.contractNumber}`}
-                        >
-                          Số: {d.contractNumber || d.htxSignatureInfo?.contractNumber}
-                        </span>
-                      ) : isLinkedView && !d.hasLinkedContract && !d.isApproved ? (
-                        <span className="text-[10px] text-amber-600 dark:text-amber-400">
-                          Chưa cấp số HĐ
-                        </span>
-                      ) : null}
+                      {(() => {
+                        const rowContractNo =
+                          d.contractNumber !== undefined
+                            ? d.contractNumber
+                            : d.htxSignatureInfo?.contractNumber;
+                        if (rowContractNo) {
+                          return (
+                            <span
+                              className="text-[11px] font-mono text-muted-foreground max-w-[150px] truncate"
+                              title={`Số HĐ: ${rowContractNo}`}
+                            >
+                              Số: {rowContractNo}
+                            </span>
+                          );
+                        }
+                        if (isLinkedView && !d.hasLinkedContract && !d.isApproved) {
+                          return (
+                            <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                              Chưa cấp số HĐ
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
                       </div>
                     </TableCell>
                     <TableCell data-label="Chuyến · Thu nhập" className="text-right tabular-nums whitespace-nowrap">

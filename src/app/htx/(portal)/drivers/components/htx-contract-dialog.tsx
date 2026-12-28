@@ -83,28 +83,35 @@ export function HtxContractDialog({
   if (!driver) return null;
 
   const effective = detail ?? driver;
-  const status = effective.htxApprovalStatus || 'NONE';
+  const isCurrentElectronic = effective.isCurrentHtxElectronicContract !== false;
+  const status = isCurrentElectronic ? effective.htxApprovalStatus || 'NONE' : 'NONE';
+  const effectiveContractNumber =
+    effective.contractNumber !== undefined
+      ? effective.contractNumber
+      : effective.htxSignatureInfo?.contractNumber ?? null;
   const isPending = status === 'PENDING_HTX';
   const isApproved = status === 'HTX_APPROVED';
   const isRejected = status === 'HTX_REJECTED';
   const isBanned = Boolean(effective.isBanned);
   const canActOnPending = isPending && !isBanned;
 
-  const pdfUrl =
-    effective.contractPdfSignedUrl ||
-    (effective.contractPdfUrl && effective.contractPdfUrl.startsWith('http')
-      ? effective.contractPdfUrl
-      : effective.contractPdfUrl?.startsWith('uploads/')
-        ? getImageUrl(effective.contractPdfUrl)
-        : null);
+  const pdfUrl = isCurrentElectronic
+    ? effective.contractPdfSignedUrl ||
+      (effective.contractPdfUrl && effective.contractPdfUrl.startsWith('http')
+        ? effective.contractPdfUrl
+        : effective.contractPdfUrl?.startsWith('uploads/')
+          ? getImageUrl(effective.contractPdfUrl)
+          : null)
+    : null;
 
-  const sigUrl =
-    effective.contractSignatureSignedUrl ||
-    (effective.contractSignatureUrl && effective.contractSignatureUrl.startsWith('http')
-      ? effective.contractSignatureUrl
-      : effective.contractSignatureUrl?.startsWith('uploads/')
-        ? getImageUrl(effective.contractSignatureUrl)
-        : null);
+  const sigUrl = isCurrentElectronic
+    ? effective.contractSignatureSignedUrl ||
+      (effective.contractSignatureUrl && effective.contractSignatureUrl.startsWith('http')
+        ? effective.contractSignatureUrl
+        : effective.contractSignatureUrl?.startsWith('uploads/')
+          ? getImageUrl(effective.contractSignatureUrl)
+          : null)
+    : null;
 
   return (
     <Dialog
@@ -245,9 +252,7 @@ export function HtxContractDialog({
           {/* Ô nhập / cập nhật Số hợp đồng do HTX cấp */}
           <HtxContractNumberBox
             driverId={driver.id}
-            contractNumber={
-              effective.contractNumber ?? effective.htxSignatureInfo?.contractNumber ?? null
-            }
+            contractNumber={effectiveContractNumber}
             locked={isApproved}
             isBanned={isBanned}
             idPrefix="htx-contract-dialog-no"
@@ -263,9 +268,7 @@ export function HtxContractDialog({
               driverId={driver.id}
               driverDisplayName={effective.fullName ?? effective.phone ?? 'Tài xế'}
               company={company}
-              contractNumber={
-                effective.contractNumber ?? effective.htxSignatureInfo?.contractNumber ?? null
-              }
+              contractNumber={effectiveContractNumber}
               showApproveOption={false}
               canReject={!effective.isApproved}
               idPrefix="htx-contract-usb"

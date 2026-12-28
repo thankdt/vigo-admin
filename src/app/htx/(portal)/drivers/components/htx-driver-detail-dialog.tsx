@@ -656,9 +656,8 @@ export function HtxDriverDetailDialog({
                 </div>
               )}
 
-              {/* Hợp đồng điện tử (2 bên: Tài xế & HTX) */}
-              {(detail.isLinkedDriver || isCurrentElectronic) && (
-                <div className="space-y-3 border-t pt-4">
+              {/* Hợp đồng điện tử (2 bên: Tài xế & HTX — hiển thị cho cả tài xế trực thuộc lẫn liên kết để HTX cấp số HĐ) */}
+              <div className="space-y-3 border-t pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <FileSignature className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -699,7 +698,9 @@ export function HtxDriverDetailDialog({
                   <HtxContractNumberBox
                     driverId={driver.id}
                     contractNumber={
-                      detail.contractNumber ?? detail.htxSignatureInfo?.contractNumber ?? null
+                      detail.contractNumber !== undefined
+                        ? detail.contractNumber
+                        : detail.htxSignatureInfo?.contractNumber ?? null
                     }
                     locked={isElectronicApproved}
                     isBanned={isBanned}
@@ -758,7 +759,9 @@ export function HtxDriverDetailDialog({
                           driverDisplayName={displayName}
                           company={company}
                           contractNumber={
-                            detail.contractNumber ?? detail.htxSignatureInfo?.contractNumber ?? null
+                            detail.contractNumber !== undefined
+                              ? detail.contractNumber
+                              : detail.htxSignatureInfo?.contractNumber ?? null
                           }
                           showApproveOption={approvalState !== 'approved'}
                           canReject={approvalState !== 'approved'}
@@ -774,14 +777,15 @@ export function HtxDriverDetailDialog({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      Tài xế chưa ký điện tử trên link web. Bạn có thể gửi link nộp/ký hợp đồng cho tài xế hoặc tải ảnh/PDF bản giấy bên dưới.
+                      {detail.isLinkedDriver
+                        ? 'Tài xế chưa ký điện tử trên link web. Hãy cấp số hợp đồng ở trên rồi gửi link nộp/ký hợp đồng cho tài xế, hoặc tải ảnh/PDF bản giấy bên dưới.'
+                        : 'Tài xế chưa ký điện tử trên link web. Hãy cấp số hợp đồng ở trên rồi gửi link ký hợp đồng cho tài xế.'}
                     </p>
                   )}
                 </div>
-              )}
 
-              {/* Hợp đồng liên kết bản giấy / ảnh scan (giữ song song) */}
-              {detail.isLinkedDriver && (
+              {/* Hợp đồng bản giấy / ảnh scan (luôn hiện với tài xế liên kết; cũng hiện với tài xế trực thuộc nếu đã có tệp tải lên) */}
+              {(detail.isLinkedDriver || linkedContractFiles.length > 0) && (
                 <div className="space-y-3 border-t pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -823,7 +827,7 @@ export function HtxDriverDetailDialog({
                     </Button>
                   </div>
 
-                  {!hasLinkedContract && !isElectronicPending && approvalState !== 'approved' && (
+                  {detail.isLinkedDriver && !hasLinkedContract && !isElectronicPending && approvalState !== 'approved' && (
                     <div className="rounded-md border border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 p-3 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
                       <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
                       <span>
