@@ -1,0 +1,27 @@
+HƯỚNG DẪN SỬ DỤNG VIGO SIGNER (KÝ SỐ USB TOKEN CHO CHỦ HTX - WINDOWS)
+=======================================================================
+
+1. Chuẩn bị:
+   - Cắm USB Token chữ ký số của HTX vào máy tính Windows (VNPT-CA, Viettel-CA,
+     BkavCA, MISA, FPT-CA, EasyCA, NewCA, FastCA, SmartSign...).
+   - Đảm bảo đã cài phần mềm quản lý USB Token (Token Manager) của nhà cung cấp CA
+     như khi kê khai thuế / ký hóa đơn điện tử.
+
+2. Chạy Vigo Signer:
+   - Giải nén toàn bộ thư mục này ra Desktop hoặc ổ D.
+   - Nhấn đúp (double-click) vào tệp: Chay-Vigo-Signer.bat
+   - Nếu Windows Defender SmartScreen hỏi xác nhận, chọn "More info" -> "Run anyway".
+   - Khi cửa sổ màu đen hiện dòng xanh:
+       "VIGO SIGNER v1.0.0 - Dang lang nghe tai: http://127.0.0.1:17890/"
+     là đã sẵn sàng! Giữ cửa sổ này mở trong lúc ký số.
+
+3. Ký số trên cổng HTX ViGo (https://htx.vigogroup.vn):
+   - Mở hồ sơ tài xế cần ký hợp đồng.
+   - Hệ thống tự nhận diện Vigo Signer và hiển thị danh sách chứng thư số trên USB Token.
+   - Chọn đúng chứng thư số của HTX (trùng Mã số thuế) -> bấm "Ký số USB Token & Duyệt tài xế".
+   - Nhập mã PIN của USB Token khi hộp thoại chính hãng bật lên -> Hoàn tất!
+
+Ghi chú bảo mật:
+- Mã PIN và khóa bí mật KHÔNG BAO GIỜ rời khỏi USB Token.
+- Vigo Signer chỉ lắng nghe nội bộ 127.0.0.1:17890 và chỉ chấp nhận yêu cầu từ tên miền
+  chính thức của ViGo (htx.vigogroup.vn / admin.vigogroup.vn).

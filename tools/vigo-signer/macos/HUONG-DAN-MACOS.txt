@@ -1,0 +1,16 @@
+HƯỚNG DẪN KÝ SỐ USB TOKEN CHO CHỦ HTX TRÊN MACOS
+==================================================
+
+Trên máy Mac, cách đơn giản và ổn định nhất với mọi hãng USB Token (VNPT-CA,
+Viettel-CA, BkavCA, MISA, FPT-CA, EasyCA...) là sử dụng luồng ký PDF trực tiếp
+ngay trên cổng HTX (không cần cài thêm tiện ích chạy nền):
+
+Bước 1: Mở hồ sơ tài xế cần ký trên https://htx.vigogroup.vn
+Bước 2: Chọn mục "Ký bằng phần mềm khác (Foxit / Adobe / phần mềm CA)"
+        -> Bấm "Tải PDF hợp đồng chưa ký".
+Bước 3: Mở tệp PDF vừa tải bằng Adobe Acrobat Reader / Foxit PDF Reader
+        hoặc phần mềm ký số của hãng USB Token -> ký số bằng USB Token và lưu lại.
+Bước 4: Quay lại cổng HTX -> bấm "Chọn tệp PDF đã ký số" -> bấm "Xác thực & Hoàn tất ký số".
+
+Hệ thống ViGo sẽ tự động kiểm tra mật mã PAdES/PKCS#7, đối chiếu Mã số thuế HTX
+và hoàn tất hợp đồng hợp pháp theo Luật Giao dịch điện tử 2023.

@@ -1468,7 +1468,7 @@ export function DriversTable() {
                       htmlFor={`service-${service}`}
                       className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                     >
-                      {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
+                      {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
                     </label>
                   </div>
                 ))}
@@ -1968,7 +1968,7 @@ export function DriversTable() {
                     ) : (
                       viewDriver.enabledServices!.map(service => (
                         <Badge key={service} variant="outline">
-                          {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : service === 'DELIVERY' ? 'Giao hàng' : service}
+                          {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : service === 'DELIVERY' ? 'Giao hàng' : service}
                         </Badge>
                       ))
                     )}
@@ -1986,7 +1986,7 @@ export function DriversTable() {
                           }}
                         />
                         <Label htmlFor={`edit-svc-${service}`} className="text-sm font-normal cursor-pointer">
-                          {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
+                          {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
                         </Label>
                       </div>
                     ))}
@@ -2273,11 +2273,14 @@ export function DriversTable() {
                 <h4 className="font-semibold">Hợp đồng HTX & Ký điện tử ICA</h4>
                 {viewDriver.htxApprovalStatus === 'HTX_APPROVED' ? (
                   <Badge className="bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400 flex items-center gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> HTX đã ký ICA
+                    <CheckCircle2 className="h-3.5 w-3.5" />{' '}
+                    {viewDriver.htxSignatureInfo?.method === 'USB_TOKEN_PADES'
+                      ? 'HTX đã ký số USB Token'
+                      : 'HTX đã ký ĐT'}
                   </Badge>
                 ) : viewDriver.htxApprovalStatus === 'PENDING_HTX' ? (
                   <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400">
-                    Chờ HTX ký ICA
+                    Chờ HTX ký số USB
                   </Badge>
                 ) : viewDriver.htxApprovalStatus === 'HTX_REJECTED' ? (
                   <Badge variant="destructive">HTX từ chối</Badge>
@@ -2286,10 +2289,23 @@ export function DriversTable() {
                 )}
               </div>
 
+              {viewDriver.htxSignatureInfo?.contractNumber && (
+                <p className="text-xs text-muted-foreground">
+                  Số hợp đồng:{' '}
+                  <span className="font-medium text-foreground font-mono">
+                    {viewDriver.htxSignatureInfo.contractNumber}
+                  </span>
+                </p>
+              )}
+
               {viewDriver.htxApprovedAt && (
                 <p className="text-xs text-muted-foreground">
                   HTX đã ký duyệt: {formatVnDateTime(viewDriver.htxApprovedAt)}
                   {viewDriver.htxSignatureInfo?.signerName && ` · Người ký: ${viewDriver.htxSignatureInfo.signerName}`}
+                  {viewDriver.htxSignatureInfo?.usbToken?.taxCode &&
+                    ` · MST: ${viewDriver.htxSignatureInfo.usbToken.taxCode}`}
+                  {viewDriver.htxSignatureInfo?.usbToken?.issuerCn &&
+                    ` · CA: ${viewDriver.htxSignatureInfo.usbToken.issuerCn}`}
                 </p>
               )}
 
@@ -2460,7 +2476,7 @@ export function DriversTable() {
                           }}
                         />
                         <Label htmlFor={`detail-approve-${service}`} className="text-sm font-normal cursor-pointer">
-                          {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
+                          {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
                         </Label>
                       </div>
                     ))}

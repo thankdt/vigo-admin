@@ -168,7 +168,7 @@ function ContractSubmitContent() {
     } catch (err: any) {
       setLookup(null);
       setLookedUpPhone('');
-      setLookupError(err?.message || 'Không tìm thấy hồ sơ tài xế liên kết.');
+      setLookupError(err?.message || 'Không tìm thấy hồ sơ tài xế thuộc HTX.');
     } finally {
       setLookupLoading(false);
     }
@@ -322,10 +322,18 @@ function ContractSubmitContent() {
     lookup?.isCurrentHtxElectronicContract && lookup.htxApprovalStatus === 'HTX_REJECTED',
   );
   const isHtxInactive = lookup?.htx?.isActive === false;
+  const waitingContractNumber = Boolean(
+    lookup &&
+      lookup.hasContractNumber === false &&
+      !lookup.isApproved &&
+      !isElectronicApproved &&
+      !isHtxInactive,
+  );
   const shouldShowPlateVerifyForm = Boolean(
     lookup &&
       lookup.requiresPlateVerify &&
       !isHtxInactive &&
+      !waitingContractNumber &&
       (!lookup.isApproved || lookup.isCurrentHtxElectronicContract),
   );
 
@@ -350,6 +358,9 @@ function ContractSubmitContent() {
         </Badge>
       );
     }
+    if (waitingContractNumber) {
+      return <Badge className="bg-amber-100 text-amber-800">Chờ HTX cấp số hợp đồng</Badge>;
+    }
     return <Badge className="bg-amber-100 text-amber-800">Chưa nộp hợp đồng</Badge>;
   };
 
@@ -363,7 +374,7 @@ function ContractSubmitContent() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/vigo-wordmark.png" alt="ViiGO" className="h-8 w-auto" />
           <h1 className="text-xl sm:text-2xl font-bold text-foreground">
-            Ký & Nộp Hợp Đồng HTX Liên Kết
+            Ký & Nộp Hợp Đồng HTX
           </h1>
           <p className="text-sm text-muted-foreground max-w-md">
             Bạn có thể <strong>ký điện tử trực tiếp</strong> ngay trên điện thoại hoặc tải ảnh chụp / tệp PDF bản giấy để HTX kiểm tra và duyệt kích hoạt tài khoản ViGo.
@@ -378,7 +389,9 @@ function ContractSubmitContent() {
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                     <Building2 className="h-3.5 w-3.5" />
-                    HTX liên kết tiếp nhận hồ sơ
+                    {lookup?.isLinkedDriver === false
+                      ? 'HTX tiếp nhận hồ sơ'
+                      : 'HTX liên kết tiếp nhận hồ sơ'}
                   </div>
                   <div className="font-bold text-base">{activeHtx.name}</div>
                   {activeHtx.htxHotline && (
@@ -478,7 +491,11 @@ function ContractSubmitContent() {
           <Card>
             <CardHeader className="pb-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-base">Bước 2: Hoàn tất hợp đồng liên kết</CardTitle>
+                <CardTitle className="text-base">
+                  {lookup.isLinkedDriver === false
+                    ? 'Bước 2: Hoàn tất hợp đồng HTX'
+                    : 'Bước 2: Hoàn tất hợp đồng liên kết'}
+                </CardTitle>
                 {renderStatusBadge()}
               </div>
               <CardDescription>
@@ -612,12 +629,30 @@ function ContractSubmitContent() {
                       <div className="rounded-lg border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-4 flex items-start gap-2.5 text-sm text-red-900 dark:text-red-200">
                         <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
                         <div>
-                          HTX liên kết <strong>{lookup.htx.name}</strong> hiện đang tạm ngưng hoạt động — không thể ký mới hoặc nộp hợp đồng lúc này. Vui lòng liên hệ bộ phận hỗ trợ ViGo.
+                          {lookup.isLinkedDriver === false ? 'HTX' : 'HTX liên kết'}{' '}
+                          <strong>{lookup.htx.name}</strong> hiện đang tạm ngưng hoạt động — không thể ký mới hoặc nộp hợp đồng lúc này. Vui lòng liên hệ bộ phận hỗ trợ ViGo.
                         </div>
                       </div>
                     )}
 
-                    {!isHtxInactive && !lookup.requiresPlateVerify ? (
+                    {waitingContractNumber ? (
+                      <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30 p-4 space-y-1.5 text-sm text-amber-900 dark:text-amber-200">
+                        <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                          Chờ HTX cấp số hợp đồng
+                        </div>
+                        <p className="text-xs leading-relaxed">
+                          Hợp tác xã <strong>{lookup.htx.name}</strong> chưa cấp số hợp đồng cho hồ sơ của bạn. Vui lòng liên hệ HTX
+                          {lookup.htx.htxHotline ? (
+                            <>
+                              {' '}
+                              (SĐT/Hotline: <strong>{lookup.htx.htxHotline}</strong>)
+                            </>
+                          ) : null}{' '}
+                          cung cấp thông tin để được cấp số hợp đồng, sau đó quay lại tải lại trang này để ký điện tử.
+                        </p>
+                      </div>
+                    ) : !isHtxInactive && !lookup.requiresPlateVerify ? (
                       <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30 p-4 space-y-2 text-sm text-amber-900 dark:text-amber-200">
                         <div className="flex items-start gap-2">
                           <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
@@ -698,10 +733,15 @@ function ContractSubmitContent() {
                                   Độc lập – Tự do – Hạnh phúc
                                 </div>
                                 <div className="pt-2 font-bold text-sm sm:text-base text-foreground">
-                                  HỢP ĐỒNG HỢP TÁC LIÊN KẾT VẬN TẢI
+                                  {esignPreview.isLinkedDriver === false
+                                    ? 'HỢP ĐỒNG HỢP TÁC KINH DOANH VẬN TẢI'
+                                    : 'HỢP ĐỒNG HỢP TÁC LIÊN KẾT VẬN TẢI'}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  Số: <span className="font-medium text-foreground">{esignPreview.contractNumber}/HĐLK/HTX-LX</span>
+                                  Số:{' '}
+                                  <span className="font-medium text-foreground">
+                                    {esignPreview.contractNumber || '(Chờ HTX cấp số hợp đồng)'}
+                                  </span>
                                   {' · '}
                                   {esignPreview.signDate}
                                 </div>
@@ -709,7 +749,9 @@ function ContractSubmitContent() {
 
                               <div className="space-y-1.5">
                                 <div className="font-semibold text-foreground">
-                                  I. BÊN A — HỢP TÁC XÃ LIÊN KẾT (ĐƠN VỊ TIẾP NHẬN HỒ SƠ)
+                                  {esignPreview.isLinkedDriver === false
+                                    ? 'I. BÊN A — HỢP TÁC XÃ (ĐƠN VỊ VẬN TẢI)'
+                                    : 'I. BÊN A — HỢP TÁC XÃ LIÊN KẾT (ĐƠN VỊ TIẾP NHẬN HỒ SƠ)'}
                                 </div>
                                 <div className="grid grid-cols-1 gap-1 pl-2 text-xs text-muted-foreground">
                                   <div>
@@ -737,7 +779,9 @@ function ContractSubmitContent() {
 
                               <div className="space-y-1.5">
                                 <div className="font-semibold text-foreground">
-                                  II. BÊN B — LÁI XE & PHƯƠNG TIỆN LIÊN KẾT
+                                  {esignPreview.isLinkedDriver === false
+                                    ? 'II. BÊN B — LÁI XE & PHƯƠNG TIỆN'
+                                    : 'II. BÊN B — LÁI XE & PHƯƠNG TIỆN LIÊN KẾT'}
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pl-2 text-xs text-muted-foreground">
                                   <div>
@@ -779,12 +823,14 @@ function ContractSubmitContent() {
                                       {esignPreview.driverInfo.operatingProvince}
                                     </span>
                                   </div>
-                                  <div className="sm:col-span-2">
-                                    HTX gốc (trên phù hiệu):{' '}
-                                    <span className="font-medium text-foreground">
-                                      {esignPreview.driverInfo.originalHtxName}
-                                    </span>
-                                  </div>
+                                  {esignPreview.isLinkedDriver !== false && (
+                                    <div className="sm:col-span-2">
+                                      HTX gốc (trên phù hiệu):{' '}
+                                      <span className="font-medium text-foreground">
+                                        {esignPreview.driverInfo.originalHtxName}
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
 
@@ -828,7 +874,7 @@ function ContractSubmitContent() {
                               ) : !esignPreview.canSign ? (
                                 <div className="border-t pt-3 text-xs text-muted-foreground">
                                   {esignPreview.linkedHtx?.isActive === false
-                                    ? 'HTX liên kết hiện đang tạm ngưng hoạt động.'
+                                    ? `${esignPreview.isLinkedDriver === false ? 'HTX' : 'HTX liên kết'} hiện đang tạm ngưng hoạt động.`
                                     : 'Hồ sơ này chưa có bản PDF hợp đồng điện tử trên hệ thống (có thể đã được duyệt qua bản giấy).'}
                                 </div>
                               ) : null}
@@ -926,7 +972,8 @@ function ContractSubmitContent() {
                       <div className="rounded-lg border border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30 p-4 flex items-start gap-2.5 text-sm text-red-900 dark:text-red-200">
                         <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
                         <div>
-                          HTX liên kết <strong>{lookup.htx.name}</strong> hiện đang tạm ngưng hoạt động — không thể nộp hợp đồng lúc này.
+                          {lookup.isLinkedDriver === false ? 'HTX' : 'HTX liên kết'}{' '}
+                          <strong>{lookup.htx.name}</strong> hiện đang tạm ngưng hoạt động — không thể nộp hợp đồng lúc này.
                         </div>
                       </div>
                     ) : (

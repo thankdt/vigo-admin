@@ -1,6 +1,12 @@
 'use client';
 import type { DriverPresence } from './driver-presence';
 import { KM_TABLES_KEY, serializeKmTables, type KmTables, type KmTablesResponse } from '@/lib/km-tables';
+import {
+  HOLIDAY_PRICING_RULES_KEY,
+  serializeHolidayPricingConfig,
+  type HolidayPricingConfig,
+  type HolidayPricingResponse,
+} from '@/lib/holiday-pricing';
 import { Driver, User, Booking, AdminUnit, Route, BookingStatus, SystemConfig, Promotion, PromotionAssignee, VoucherCampaign, VoucherCampaignStats, ScheduledNotification, NotificationTargetType, NotificationTargetData, NotificationAudience, News, Banner, TransportCompany, AppPopup, DriverFeedback, LeakageTraceRow, LeakageTraceStatus, LeakageVerdict, DriverCancelStat, DriverCancelTrip, DriverCancelCheckStatus, DriverCancelCheckEvent, CustomerCallStatus, CustomerCallFilter, TestTripFilter, DuplicateTripFilter, AdminCreatedTripFilter, BookingCustomerCallEvent, AdminMe, AdminRole, FunctionOverride, FunctionCatalogItem, AdminAssignmentUser, DriverReputation, DriverTripRating, DriverReputationRanking, RecentDriverRating, DriverTeamStage, TeamMemberState, TeamProvinceRow, TeamDriverRow, TeamSummary, DriverTeamEvent, DriverTeamDetail, TeamOwner, TeamMemberRow, PricingMacroRule, PricingMacroRulePage, PricingMacroRuleHistoryResponse, SavedPricingMacroRule, MacroBandWarnings, BulkCreatePricingMacroRulesRequest, BulkCreatePricingMacroRulesResult, BulkDeletePricingMacroRulesResult, BulkDisablePricingMacroRulesResult, ProvinceOption, WardOption, SimulatePricingMacroDto, SimulatePricingMacroResult, SpecialZone, SpecialZoneFlatPrice, UpsertSpecialZoneFlatPriceRequest, WardGroup, UpsertWardGroupRequest, WardLegacyProvince, WardLegacyWard } from '@/lib/types';
 import type { DriverOnlineState } from '@/lib/driver-presence';
 import {
@@ -1718,6 +1724,23 @@ export async function saveKmTables(version: number, tables: KmTables): Promise<v
   await updateSystemConfig(KM_TABLES_KEY, serializeKmTables(version, tables), 'Bảng giá theo km (ghép / bao xe 4–5 chỗ / bao xe 7 chỗ)');
 }
 
+export async function getHolidayPricing(year?: number): Promise<HolidayPricingResponse> {
+  const qs = typeof year === 'number' && Number.isInteger(year) ? `?year=${year}` : '';
+  const response = await fetchWithAuth(`/master-data/holiday-pricing${qs}`);
+  return unwrap<HolidayPricingResponse>(response);
+}
+
+export async function saveHolidayPricing(
+  version: number,
+  config: HolidayPricingConfig,
+): Promise<void> {
+  await updateSystemConfig(
+    HOLIDAY_PRICING_RULES_KEY,
+    serializeHolidayPricingConfig(version, config),
+    'Lịch phụ phí ngày lễ theo ngày / khoảng ngày (JSON — chỉnh tại Vùng & Giá khu vực → Giá ngày lễ)',
+  );
+}
+
 // Promotions API
 // Endpoint này KHÔNG phân trang. Backend mặc định loại voucher do chiến dịch tự
 // sinh (`campaignId IS NOT NULL`) — nếu không, sau vài tuần chạy chiến dịch trang
@@ -2119,6 +2142,36 @@ export async function rotateUploadImage(key: string, degrees: number): Promise<v
 // All require an access token belonging to a TRANSPORT_COMPANY_OWNER.
 // ─────────────────────────────────────────────────────────────────────
 
+export type HtxUsbTokenInfo = {
+  mode: 'USB_LOCAL_AGENT' | 'USB_PDF_UPLOAD' | string;
+  subjectCn: string | null;
+  subjectO?: string | null;
+  issuerCn: string | null;
+  issuerO?: string | null;
+  serialNumber: string | null;
+  taxCode: string | null;
+  taxCodeMatch?: 'MATCHED' | 'MISSING_HTX_TAX_CODE' | 'NO_MST_IN_CERT' | string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  signingTime: string | null;
+  digestAlgorithm: string | null;
+  verified: boolean;
+};
+
+export type HtxSignatureInfo = {
+  signedTransportCompanyId?: string | null;
+  contractNumber?: string | null;
+  contractNumberUpdatedAt?: string | null;
+  signerName?: string | null;
+  signedAt?: string | null;
+  driverSignedAt?: string | null;
+  method?: string | null;
+  rejectionReason?: string | null;
+  rejectedAt?: string | null;
+  usbToken?: HtxUsbTokenInfo | null;
+  [key: string]: any;
+};
+
 export type HtxDriverRow = {
   id: string;
   userId: string;
@@ -2145,9 +2198,10 @@ export type HtxDriverRow = {
   contractSignatureUrl?: string | null;
   contractSignatureSignedUrl?: string | null;
   contractSignedAt?: string | null;
+  contractNumber?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
-  htxSignatureInfo?: any;
+  htxSignatureInfo?: HtxSignatureInfo | null;
   contractRejectionReason?: string | null;
   isCurrentHtxElectronicContract?: boolean;
   hasElectronicContract?: boolean;
@@ -2194,9 +2248,10 @@ export type HtxDriverDetail = {
   contractSignatureUrl?: string | null;
   contractSignatureSignedUrl?: string | null;
   contractSignedAt?: string | null;
+  contractNumber?: string | null;
   htxApprovalStatus?: 'NONE' | 'PENDING_HTX' | 'HTX_APPROVED' | 'HTX_REJECTED' | string | null;
   htxApprovedAt?: string | null;
-  htxSignatureInfo?: any;
+  htxSignatureInfo?: HtxSignatureInfo | null;
   contractRejectionReason?: string | null;
   isCurrentHtxElectronicContract?: boolean;
   hasElectronicContract?: boolean;
@@ -2478,6 +2533,143 @@ export async function htxRejectDriverESign(
   return unwrap<HtxDriverDetail>(response);
 }
 
+export type HtxUsbCertSummary = {
+  subjectCn: string;
+  subjectO: string | null;
+  issuerCn: string;
+  issuerO: string | null;
+  serialNumber: string;
+  taxCode: string | null;
+  taxCodeMatch: 'MATCHED' | 'MISSING_HTX_TAX_CODE' | 'NO_MST_IN_CERT';
+  validFrom: string;
+  validTo: string;
+};
+
+export type HtxUsbPrepareResponse = {
+  sessionId: string;
+  contractNumber: string;
+  digestSha256: string;
+  dataToSignBase64: string;
+  expiresInSec: number;
+  certSummary: HtxUsbCertSummary;
+};
+
+export type HtxUsbSignDriverResponse = HtxDriverDetail & {
+  signed: boolean;
+  approved: boolean;
+  warnings: string[];
+  approvalError: { code: string; message: string } | null;
+  usbToken: HtxUsbTokenInfo | null;
+};
+
+export async function htxSetDriverContractNumber(
+  driverId: string,
+  contractNumber: string,
+): Promise<HtxDriverDetail> {
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/contract-number`, {
+    method: 'POST',
+    body: JSON.stringify({ contractNumber: contractNumber.trim() }),
+  });
+  return unwrap<HtxDriverDetail>(response);
+}
+
+export async function htxDownloadUnsignedContractPdf(
+  driverId: string,
+  contractNumber?: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const q = contractNumber?.trim()
+    ? `?contractNumber=${encodeURIComponent(contractNumber.trim())}`
+    : '';
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/unsigned-pdf${q}`, {
+    method: 'GET',
+  });
+  const blob = await response.blob();
+  const cd = response.headers.get('content-disposition') || '';
+  const match = /filename="?([^";]+)"?/i.exec(cd);
+  const filename = match?.[1]?.trim() || `hop-dong-${driverId.slice(0, 8)}.pdf`;
+  return { blob, filename };
+}
+
+export async function htxPrepareUsbTokenSign(
+  driverId: string,
+  payload: { certBase64: string; signerName?: string; contractNumber?: string },
+): Promise<HtxUsbPrepareResponse> {
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-prepare`, {
+    method: 'POST',
+    body: JSON.stringify({
+      certBase64: payload.certBase64,
+      signerName: payload.signerName?.trim() || undefined,
+      contractNumber: payload.contractNumber?.trim() || undefined,
+    }),
+  });
+  return unwrap<HtxUsbPrepareResponse>(response);
+}
+
+export async function htxCompleteUsbTokenSign(
+  driverId: string,
+  payload: {
+    sessionId: string;
+    pkcs7Base64: string;
+    approveAfterSign?: boolean;
+    enabledServices?: string[];
+    note?: string;
+  },
+): Promise<HtxUsbSignDriverResponse> {
+  const body: Record<string, unknown> = {
+    sessionId: payload.sessionId,
+    pkcs7Base64: payload.pkcs7Base64,
+    approveAfterSign: Boolean(payload.approveAfterSign),
+    note: payload.note?.trim() || undefined,
+  };
+  if (
+    payload.approveAfterSign &&
+    Array.isArray(payload.enabledServices) &&
+    payload.enabledServices.length > 0
+  ) {
+    body.enabledServices = payload.enabledServices;
+  }
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-complete`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  return unwrap<HtxUsbSignDriverResponse>(response);
+}
+
+export async function htxUploadUsbSignedPdf(
+  driverId: string,
+  file: File,
+  opts: {
+    signerName?: string;
+    contractNumber?: string;
+    approveAfterSign?: boolean;
+    enabledServices?: string[];
+    note?: string;
+  } = {},
+): Promise<HtxUsbSignDriverResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (opts.signerName?.trim()) {
+    formData.append('signerName', opts.signerName.trim());
+  }
+  if (opts.contractNumber?.trim()) {
+    formData.append('contractNumber', opts.contractNumber.trim());
+  }
+  if (opts.approveAfterSign !== undefined) {
+    formData.append('approveAfterSign', String(Boolean(opts.approveAfterSign)));
+  }
+  if (opts.approveAfterSign && Array.isArray(opts.enabledServices) && opts.enabledServices.length > 0) {
+    formData.append('enabledServices', JSON.stringify(opts.enabledServices));
+  }
+  if (opts.note?.trim()) {
+    formData.append('note', opts.note.trim());
+  }
+  const response = await fetchWithAuth(`/htx/drivers/${driverId}/e-sign/usb-upload`, {
+    method: 'POST',
+    body: formData,
+  });
+  return unwrap<HtxUsbSignDriverResponse>(response);
+}
+
 export async function htxUploadDriverLinkedContract(
   driverId: string,
   files: File[],
@@ -2709,6 +2901,8 @@ export type PublicLinkedContractLookupResult = {
   maskedName: string;
   maskedPlate: string | null;
   requiresPlateVerify: boolean;
+  isLinkedDriver?: boolean;
+  hasContractNumber?: boolean;
   isApproved: boolean;
   isBanned: boolean;
   hasSubmittedContract: boolean;
@@ -2725,7 +2919,9 @@ export type PublicLinkedContractLookupResult = {
 };
 
 export type PublicLinkedESignPreview = {
-  contractNumber: string;
+  contractNumber: string | null;
+  hasContractNumber?: boolean;
+  isLinkedDriver?: boolean;
   signDate: string;
   linkedHtx: {
     id: string;
