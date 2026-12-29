@@ -1,4 +1,12 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
+
+/**
+ * `vitest.config.ts` đã nâng `testTimeout` lên 15s khi `release:prepare` chạy song song
+ * >180 file, nhưng `asyncUtilTimeout` mặc định của Testing Library vẫn là 1000ms nên các
+ * `findBy*`/`waitFor` (nhất là bảng có debounce tải dữ liệu) dễ quá giờ ngẫu nhiên dưới tải cao.
+ */
+configure({ asyncUtilTimeout: 5000 });
 
 /**
  * jsdom KHÔNG có `ResizeObserver`, mà `cmdk` (nền của MultiSelectComboBox và mọi
