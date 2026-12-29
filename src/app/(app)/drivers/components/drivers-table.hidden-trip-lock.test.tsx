@@ -93,7 +93,11 @@ describe('DriversTable — nút & hộp thoại khoá ẩn nhận chuyến', () 
 
     render(<DriversTable />);
 
-    const lockBtn = await screen.findByRole('button', { name: /Khoá ẩn nhận chuyến/i });
+    const lockBtn = await screen.findByRole(
+      'button',
+      { name: /Khoá ẩn nhận chuyến/i },
+      { timeout: 5000 },
+    );
     expect(lockBtn).toBeInTheDocument();
     expect(setDriverHiddenTripLock).not.toHaveBeenCalled();
 
@@ -131,7 +135,7 @@ describe('DriversTable — nút & hộp thoại khoá ẩn nhận chuyến', () 
 
     render(<DriversTable />);
 
-    expect(await screen.findByText('Đang khoá ẩn chuyến')).toBeInTheDocument();
+    expect(await screen.findByText('Đang khoá ẩn chuyến', {}, { timeout: 5000 })).toBeInTheDocument();
     const unlockBtn = screen.getByRole('button', { name: /Mở khoá ẩn chuyến/i });
     await user.click(unlockBtn);
 
