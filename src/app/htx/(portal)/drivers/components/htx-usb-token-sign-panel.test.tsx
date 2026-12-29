@@ -72,8 +72,6 @@ describe('HtxUsbTokenSignPanel & HtxUsbSignatureVerifiedCard', () => {
         company={{ id: 'tc-1', name: 'HTX A', taxCode: '0109998888' } as any}
         contractNumber="05/2026/HĐHT-AM"
         showApproveOption={true}
-        services={['RIDE']}
-        onServicesChange={vi.fn()}
         onSigned={vi.fn()}
       />,
     );
@@ -81,6 +79,7 @@ describe('HtxUsbTokenSignPanel & HtxUsbSignatureVerifiedCard', () => {
     expect(
       await screen.findByText(/không khớp với MST của HTX \(0109998888\)/i),
     ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Chở khách \(Taxi\)|Bao xe|Đi chung|Giao hàng/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByLabelText(/Tôi đại diện HTX xác nhận/i));
     expect(

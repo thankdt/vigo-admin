@@ -10,7 +10,6 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { HtxBanConfirmDialog, HtxUnbanConfirmDialog } from './htx-ban-dialogs';
@@ -53,14 +52,10 @@ import {
   XCircle,
 } from 'lucide-react';
 
-const SERVICE_OPTIONS = [
-  { value: 'RIDE', label: 'Chở khách (Taxi)' },
-  { value: 'CARPOOL', label: 'Đi chung' },
-  { value: 'DELIVERY', label: 'Giao hàng' },
-] as const;
+const ALL_DRIVER_SERVICES = ['RIDE', 'CARPOOL', 'DELIVERY'] as const;
 
 const SERVICE_LABEL: Record<string, string> = {
-  RIDE: 'Chở khách (Taxi)',
+  RIDE: 'Bao xe',
   CARPOOL: 'Đi chung',
   DELIVERY: 'Giao hàng',
 };
@@ -180,7 +175,6 @@ export function HtxDriverDetailDialog({
   const [reloadTick, setReloadTick] = React.useState(0);
 
   const [action, setAction] = React.useState<'approve' | 'reject' | null>(null);
-  const [services, setServices] = React.useState<string[]>(['RIDE', 'CARPOOL', 'DELIVERY']);
   const [reasonValues, setReasonValues] = React.useState<string[]>([]);
   const [reasonNote, setReasonNote] = React.useState('');
   const [internalNote, setInternalNote] = React.useState('');
@@ -197,13 +191,8 @@ export function HtxDriverDetailDialog({
   const contractFileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [usbSigningBusy, setUsbSigningBusy] = React.useState(false);
 
-  const resetActionState = React.useCallback((enabledServices?: string[] | null) => {
+  const resetActionState = React.useCallback(() => {
     setAction(null);
-    setServices(
-      Array.isArray(enabledServices) && enabledServices.length > 0
-        ? enabledServices
-        : ['RIDE', 'CARPOOL', 'DELIVERY'],
-    );
     setReasonValues([]);
     setReasonNote('');
     setInternalNote('');
@@ -229,13 +218,13 @@ export function HtxDriverDetailDialog({
     setLoading(true);
     setError(null);
     setDetail(null);
-    resetActionState(null);
+    resetActionState();
 
     htxGetDriverDetail(driverId)
       .then((res) => {
         if (cancelled) return;
         setDetail(res);
-        resetActionState(res.enabledServices);
+        resetActionState();
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -418,14 +407,6 @@ export function HtxDriverDetailDialog({
   const handleSubmitAction = async () => {
     if (!action) return;
 
-    if (action === 'approve' && services.length === 0) {
-      toast({
-        variant: 'destructive',
-        title: 'Yêu cầu dịch vụ',
-        description: 'Vui lòng chọn ít nhất một dịch vụ được phép.',
-      });
-      return;
-    }
     if (action === 'reject' && reasonValues.length === 0 && !reasonNote.trim()) {
       toast({
         variant: 'destructive',
@@ -438,7 +419,7 @@ export function HtxDriverDetailDialog({
     setSubmitting(true);
     try {
       if (action === 'approve') {
-        const res = await htxApproveDriver(driver.id, services, internalNote);
+        const res = await htxApproveDriver(driver.id, [...ALL_DRIVER_SERVICES], internalNote);
         const warnings = Array.isArray(res.warnings) ? res.warnings.filter(Boolean) : [];
         toast({
           title: 'Đã duyệt tài xế',
@@ -765,8 +746,6 @@ export function HtxDriverDetailDialog({
                           }
                           showApproveOption={approvalState !== 'approved'}
                           canReject={approvalState !== 'approved'}
-                          services={services}
-                          onServicesChange={setServices}
                           internalNote={internalNote}
                           idPrefix="htx-detail-usb"
                           onBusyChange={setUsbSigningBusy}
@@ -1001,33 +980,9 @@ export function HtxDriverDetailDialog({
 
                 {action === 'approve' && (
                   <div className="space-y-3">
-                    <Label>Loại dịch vụ được phép</Label>
-                    <div className="flex flex-col gap-2">
-                      {SERVICE_OPTIONS.map((service) => (
-                        <div key={service.value} className="flex items-center space-x-2">
-                          <Checkbox
-                            id={`htx-approve-${service.value}`}
-                            checked={services.includes(service.value)}
-                            disabled={submitting}
-                            onCheckedChange={(checked) => {
-                              if (checked) {
-                                setServices((prev) =>
-                                  prev.includes(service.value) ? prev : [...prev, service.value],
-                                );
-                              } else {
-                                setServices((prev) => prev.filter((s) => s !== service.value));
-                              }
-                            }}
-                          />
-                          <Label
-                            htmlFor={`htx-approve-${service.value}`}
-                            className="text-sm font-normal cursor-pointer"
-                          >
-                            {service.label}
-                          </Label>
-                        </div>
-                      ))}
-                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Sau khi duyệt, tài xế sẽ được mở đầy đủ các dịch vụ: Bao xe, Đi chung và Giao hàng.
+                    </p>
                     <div className="space-y-1.5">
                       <label
                         htmlFor="htx-approve-note"
@@ -1048,13 +1003,13 @@ export function HtxDriverDetailDialog({
                       <Button
                         variant="ghost"
                         disabled={submitting}
-                        onClick={() => resetActionState(detail.enabledServices)}
+                        onClick={() => resetActionState()}
                       >
                         Huỷ
                       </Button>
                       <Button
                         className="bg-green-600 hover:bg-green-700 text-white"
-                        disabled={submitting || services.length === 0}
+                        disabled={submitting}
                         onClick={handleSubmitAction}
                       >
                         {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -1093,7 +1048,7 @@ export function HtxDriverDetailDialog({
                       <Button
                         variant="ghost"
                         disabled={submitting}
-                        onClick={() => resetActionState(detail.enabledServices)}
+                        onClick={() => resetActionState()}
                       >
                         Huỷ
                       </Button>

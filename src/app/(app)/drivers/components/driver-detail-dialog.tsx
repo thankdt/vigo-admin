@@ -49,7 +49,7 @@ function safeImageArray(images: any): string[] {
 }
 
 const SERVICE_LABEL: Record<string, string> = {
-  RIDE: 'Chở khách (Taxi)',
+  RIDE: 'Bao xe',
   CARPOOL: 'Đi chung',
   DELIVERY: 'Giao hàng',
 };

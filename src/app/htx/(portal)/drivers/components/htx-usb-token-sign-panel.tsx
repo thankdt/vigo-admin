@@ -45,11 +45,7 @@ import {
   Usb,
 } from 'lucide-react';
 
-const SERVICE_OPTIONS = [
-  { value: 'RIDE', label: 'Chở khách (Taxi)' },
-  { value: 'CARPOOL', label: 'Đi chung' },
-  { value: 'DELIVERY', label: 'Giao hàng' },
-] as const;
+const ALL_DRIVER_SERVICES = ['RIDE', 'CARPOOL', 'DELIVERY'] as const;
 
 function formatVnDate(iso?: string | null): string {
   if (!iso) return '—';
@@ -292,8 +288,6 @@ export interface HtxUsbTokenSignPanelProps {
   contractNumber?: string | null;
   showApproveOption?: boolean;
   canReject?: boolean;
-  services?: string[];
-  onServicesChange?: (next: string[]) => void;
   internalNote?: string;
   idPrefix?: string;
   onBusyChange?: (busy: boolean) => void;
@@ -308,8 +302,6 @@ export function HtxUsbTokenSignPanel({
   contractNumber,
   showApproveOption = false,
   canReject = true,
-  services = ['RIDE', 'CARPOOL', 'DELIVERY'],
-  onServicesChange,
   internalNote = '',
   idPrefix = 'htx-usb',
   onBusyChange,
@@ -480,14 +472,6 @@ export function HtxUsbTokenSignPanel({
       });
       return;
     }
-    if (approveAfterSign && services.length === 0) {
-      toast({
-        variant: 'destructive',
-        title: 'Yêu cầu dịch vụ',
-        description: 'Vui lòng chọn ít nhất một dịch vụ được phép khi ký số kèm duyệt tài xế.',
-      });
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -535,7 +519,7 @@ export function HtxUsbTokenSignPanel({
           sessionId: prepared.sessionId,
           pkcs7Base64: signed.pkcs7Base64,
           approveAfterSign,
-          enabledServices: approveAfterSign ? services : undefined,
+          enabledServices: approveAfterSign ? [...ALL_DRIVER_SERVICES] : undefined,
           note: approveAfterSign ? internalNote : undefined,
         });
         onSigned(result, approveAfterSign);
@@ -553,7 +537,7 @@ export function HtxUsbTokenSignPanel({
           signerName: signerName.trim() || undefined,
           contractNumber: effectiveContractNumber,
           approveAfterSign,
-          enabledServices: approveAfterSign ? services : undefined,
+          enabledServices: approveAfterSign ? [...ALL_DRIVER_SERVICES] : undefined,
           note: approveAfterSign ? internalNote : undefined,
         });
         onSigned(result, approveAfterSign);
@@ -920,37 +904,11 @@ export function HtxUsbTokenSignPanel({
         />
       </div>
 
-      {/* Dịch vụ kích hoạt khi dùng nút Ký số & Duyệt tài xế */}
-      {showApproveOption && onServicesChange && (
-        <div className="space-y-2 border-t border-emerald-200/70 dark:border-emerald-900/60 pt-2.5">
-          <Label className="text-xs">Dịch vụ kích hoạt khi bấm "Ký số USB Token & Duyệt tài xế":</Label>
-          <div className="flex flex-wrap gap-3">
-            {SERVICE_OPTIONS.map((service) => (
-              <div key={service.value} className="flex items-center space-x-1.5">
-                <Checkbox
-                  id={`${idPrefix}-svc-${service.value}`}
-                  checked={services.includes(service.value)}
-                  disabled={submitting}
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      onServicesChange(
-                        services.includes(service.value) ? services : [...services, service.value],
-                      );
-                    } else {
-                      onServicesChange(services.filter((s) => s !== service.value));
-                    }
-                  }}
-                />
-                <Label
-                  htmlFor={`${idPrefix}-svc-${service.value}`}
-                  className="text-xs font-normal cursor-pointer"
-                >
-                  {service.label}
-                </Label>
-              </div>
-            ))}
-          </div>
-        </div>
+      {/* Thông báo dịch vụ kích hoạt khi dùng nút Ký số & Duyệt tài xế */}
+      {showApproveOption && (
+        <p className="text-[11px] text-muted-foreground border-t border-emerald-200/70 dark:border-emerald-900/60 pt-2">
+          Khi bấm &ldquo;Ký số &amp; Duyệt tài xế&rdquo;, hệ thống sẽ tự động mở đầy đủ các dịch vụ (Bao xe, Đi chung, Giao hàng).
+        </p>
       )}
 
       {/* Checkbox xác nhận */}
@@ -1012,7 +970,7 @@ export function HtxUsbTokenSignPanel({
                   type="button"
                   size="sm"
                   className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-                  disabled={!canSubmitCurrentMode || services.length === 0}
+                  disabled={!canSubmitCurrentMode}
                   onClick={() => void handleUsbSign(true)}
                 >
                   {submitting ? (

@@ -236,9 +236,16 @@ describe('HtxLinkedDriversPage', () => {
     expect(await screen.findByText(/HTX gốc \(trên phù hiệu\)/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Duyệt tài xế/i }));
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Xác nhận duyệt/i }));
 
-    await waitFor(() => expect(htxApproveDriver).toHaveBeenCalledWith('drv-linked-1', ['RIDE'], ''));
+    await waitFor(() =>
+      expect(htxApproveDriver).toHaveBeenCalledWith(
+        'drv-linked-1',
+        ['RIDE', 'CARPOOL', 'DELIVERY'],
+        '',
+      ),
+    );
   });
 
   it('tài xế đã ký điện tử (PENDING_HTX): chủ HTX ký số 1 chạm bằng USB Token (Vigo Signer) & Duyệt tài xế', async () => {
@@ -321,8 +328,9 @@ describe('HtxLinkedDriversPage', () => {
     expect(await within(dialog).findByAltText('Chữ ký tài xế')).toBeInTheDocument();
     expect(await within(dialog).findByText(/Đã kết nối Vigo Signer/i)).toBeInTheDocument();
     expect(within(dialog).getByText(mockCert.cn)).toBeInTheDocument();
-    // Không còn vẽ chữ ký tay PNG cho HTX
+    // Không còn vẽ chữ ký tay PNG cho HTX và không hiện checkbox tắt/bật dịch vụ
     expect(within(dialog).queryByText(/Vẽ chữ ký trực tiếp/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/Chở khách \(Taxi\)|Bao xe|Đi chung|Giao hàng/i)).not.toBeInTheDocument();
 
     const signApproveBtn = within(dialog).getByRole('button', {
       name: /Ký số USB Token & Duyệt tài xế/i,
@@ -348,7 +356,7 @@ describe('HtxLinkedDriversPage', () => {
           sessionId: 'sess-123',
           pkcs7Base64: 'UEtDUzdfU0lHTkFUVVJF',
           approveAfterSign: true,
-          enabledServices: ['RIDE'],
+          enabledServices: ['RIDE', 'CARPOOL', 'DELIVERY'],
         }),
       ),
     );
