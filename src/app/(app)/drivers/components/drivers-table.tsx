@@ -1468,7 +1468,7 @@ export function DriversTable() {
                       htmlFor={`service-${service}`}
                       className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                     >
-                      {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
+                      {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
                     </label>
                   </div>
                 ))}
@@ -1968,7 +1968,7 @@ export function DriversTable() {
                     ) : (
                       viewDriver.enabledServices!.map(service => (
                         <Badge key={service} variant="outline">
-                          {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : service === 'DELIVERY' ? 'Giao hàng' : service}
+                          {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : service === 'DELIVERY' ? 'Giao hàng' : service}
                         </Badge>
                       ))
                     )}
@@ -1986,7 +1986,7 @@ export function DriversTable() {
                           }}
                         />
                         <Label htmlFor={`edit-svc-${service}`} className="text-sm font-normal cursor-pointer">
-                          {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
+                          {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
                         </Label>
                       </div>
                     ))}
@@ -2476,7 +2476,7 @@ export function DriversTable() {
                           }}
                         />
                         <Label htmlFor={`detail-approve-${service}`} className="text-sm font-normal cursor-pointer">
-                          {service === 'RIDE' ? 'Chở khách (Taxi)' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
+                          {service === 'RIDE' ? 'Bao xe' : service === 'CARPOOL' ? 'Đi chung' : 'Giao hàng'}
                         </Label>
                       </div>
                     ))}

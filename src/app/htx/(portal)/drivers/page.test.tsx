@@ -143,19 +143,26 @@ describe('HtxDriversPage — xem hồ sơ và duyệt / từ chối tài xế', 
     await waitFor(() => expect(htxGetDriverDetail).toHaveBeenCalledWith('drv-pending'));
   });
 
-  it('chọn Duyệt tài xế và Xác nhận duyệt gọi POST /htx/drivers/:id/approve rồi tải lại danh sách', async () => {
+  it('chọn Duyệt tài xế và Xác nhận duyệt luôn mở đủ 3 dịch vụ (không cho HTX bỏ tích) rồi tải lại danh sách', async () => {
     const user = userEvent.setup();
     render(<HtxDriversPage />);
 
     await user.click(await screen.findByRole('button', { name: /Xem hồ sơ/i }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Bao xe')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Chở khách (Taxi)')).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Duyệt tài xế' }));
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
     await user.type(within(dialog).getByPlaceholderText('Ghi chú kiểm duyệt HTX…'), 'Đã kiểm tra bản gốc');
     await user.click(within(dialog).getByRole('button', { name: 'Xác nhận duyệt' }));
 
     await waitFor(() =>
-      expect(htxApproveDriver).toHaveBeenCalledWith('drv-pending', ['RIDE'], 'Đã kiểm tra bản gốc'),
+      expect(htxApproveDriver).toHaveBeenCalledWith(
+        'drv-pending',
+        ['RIDE', 'CARPOOL', 'DELIVERY'],
+        'Đã kiểm tra bản gốc',
+      ),
     );
     await waitFor(() => expect(htxListDrivers).toHaveBeenCalledTimes(2));
   });
