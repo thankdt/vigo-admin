@@ -198,7 +198,7 @@ export default function HtxDetailPage() {
         )}
       </Card>
       <p className="text-xs text-muted-foreground">
-        Đơn vị: đồng (đ). VAT = 8%. Tổng khách trả = (Cước vận tải HTX + VAT) + (Phí APP trước VAT + VAT), và luôn bằng (Tài xế thực nhận + HTX, ĐVCCX nhận + VIGO nhận).
+        Đơn vị: đồng (đ). VAT tính theo thuế suất thực tế của từng chuyến (8% đến hết 31/12/2026, 10% từ 01/01/2027). Tổng khách trả = (Cước vận tải HTX + VAT) + (Phí APP trước VAT + VAT), và luôn bằng (Tài xế thực nhận + HTX, ĐVCCX nhận + VIGO nhận).
       </p>
     </div>
   );

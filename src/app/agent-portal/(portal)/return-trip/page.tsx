@@ -67,20 +67,37 @@ const getReturnTripFloorPrice = (count: number) => {
   return capped <= 1 ? 150_000 : capped * 100_000;
 };
 
+/** Mốc cuối áp dụng thuế GTGT giảm 8% theo NQ 204/2025/QH15 (từ 01/01/2027 về 10%). */
+const VAT8_LAST_DATE_VN = '2026-12-31';
+
+const getCurrentStatutoryVatPercent = (now: Date = new Date()): number => {
+  const vnDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+  return vnDate <= VAT8_LAST_DATE_VN ? 8 : 10;
+};
+
 /**
  * Tính toán các khoản khấu trừ tài khoản và thu nhập thực nhận cho chuyến tự đặt:
- * - Giá cước khách trả (totalPriceInclVat) đã bao gồm VAT 8%.
- * - Giá trước VAT: priceBeforeVat = Math.round(totalPriceInclVat / 1.08)
- * - Thuế VAT (8%): vatAmount = totalPriceInclVat - priceBeforeVat
+ * - Giá cước khách trả (totalPriceInclVat) đã bao gồm VAT (8% đến hết 31/12/2026, 10% từ 01/01/2027).
+ * - Giá trước VAT: priceBeforeVat = Math.round(totalPriceInclVat / (1 + vatPercent / 100))
+ * - Thuế VAT: vatAmount = totalPriceInclVat - priceBeforeVat
  * - Phí sàn (10%): platformFee = Math.round(priceBeforeVat * 0.1)
  * - Thuế TNCN (1.5%): pitAmount = Math.round((priceBeforeVat - platformFee) * 0.015)
  * - Thuế khấu trừ (VAT + TNCN): taxTotal = vatAmount + pitAmount
- * - Tổng khấu trừ tài khoản (~18%): totalDeduction = platformFee + taxTotal
+ * - Tổng khấu trừ tài khoản: totalDeduction = platformFee + taxTotal
  * - Thu nhập thực nhận của tài xế: driverEarnings = totalPriceInclVat - totalDeduction
  */
-const calculateReturnTripEarnings = (totalPriceInclVat: number) => {
+const calculateReturnTripEarnings = (
+  totalPriceInclVat: number,
+  vatPercent: number = getCurrentStatutoryVatPercent(),
+) => {
   if (!totalPriceInclVat || totalPriceInclVat <= 0) {
     return {
+      vatPercent,
       priceBeforeVat: 0,
       vatAmount: 0,
       platformFee: 0,
@@ -92,7 +109,8 @@ const calculateReturnTripEarnings = (totalPriceInclVat: number) => {
   }
 
   const finalPrice = Math.round(totalPriceInclVat);
-  const priceBeforeVat = Math.round(finalPrice / 1.08);
+  const vatRate = vatPercent / 100;
+  const priceBeforeVat = Math.round(finalPrice / (1 + vatRate));
   const vatAmount = finalPrice - priceBeforeVat;
   const platformFee = Math.round(priceBeforeVat * 0.1);
   const taxableEarnings = Math.max(0, priceBeforeVat - platformFee);
@@ -102,6 +120,7 @@ const calculateReturnTripEarnings = (totalPriceInclVat: number) => {
   const driverEarnings = Math.max(0, finalPrice - totalDeduction);
 
   return {
+    vatPercent,
     finalPrice,
     priceBeforeVat,
     vatAmount,
@@ -1312,7 +1331,7 @@ export default function ReturnTripPage() {
                           <span className="font-medium text-foreground">{fmtVnd(est.platformFee)}</span>
                         </div>
                         <div className="flex items-center justify-between text-muted-foreground">
-                          <span>Thuế khấu trừ (VAT 8% + TNCN 1.5%):</span>
+                          <span>Thuế khấu trừ (VAT {est.vatPercent}% + TNCN 1.5%):</span>
                           <span className="font-medium text-foreground">{fmtVnd(est.taxTotal)}</span>
                         </div>
                       </div>
@@ -1585,7 +1604,7 @@ export default function ReturnTripPage() {
                           <span className="font-medium text-foreground">{fmtVnd(est.platformFee)}</span>
                         </div>
                         <div className="flex items-center justify-between text-muted-foreground">
-                          <span>Thuế khấu trừ (VAT 8% + TNCN 1.5%):</span>
+                          <span>Thuế khấu trừ (VAT {est.vatPercent}% + TNCN 1.5%):</span>
                           <span className="font-medium text-foreground">{fmtVnd(est.taxTotal)}</span>
                         </div>
                       </div>
