@@ -531,7 +531,8 @@ export function HolidayPricingManager() {
     });
 
     const subtotal = baseFare + resolved.holidaySurcharge + resolved.weekendSurcharge;
-    const withVat8 = Math.round(subtotal * 1.08);
+    const vatPercent = previewDate <= '2026-12-31' ? 8 : 10;
+    const withVat = Math.round(subtotal * (1 + vatPercent / 100));
     return {
       ...resolved,
       isWeekend,
@@ -540,7 +541,8 @@ export function HolidayPricingManager() {
       baseFare,
       seats,
       subtotal,
-      withVat8,
+      vatPercent,
+      withVat,
     };
   }, [draft, loaded, previewDate, previewBaseFare, previewService, previewSeats, libraryByDate, legacyExtraSet]);
 
@@ -1393,9 +1395,9 @@ export function HolidayPricingManager() {
                     </span>
                   </div>
                   <div className="flex justify-between border-t pt-1.5 font-semibold">
-                    <span>Cước + phụ phí (ước tính gồm VAT 8%):</span>
+                    <span>Cước + phụ phí (ước tính gồm VAT {previewResult.vatPercent}%):</span>
                     <span className="tabular-nums">
-                      {vnd(previewResult.subtotal)} ({vnd(previewResult.withVat8)})
+                      {vnd(previewResult.subtotal)} ({vnd(previewResult.withVat)})
                     </span>
                   </div>
                 </div>

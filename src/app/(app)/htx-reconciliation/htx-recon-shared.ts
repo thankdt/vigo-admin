@@ -21,17 +21,14 @@ export type HtxFinancials = {
   km: number; // khuyến mãi nền tảng tài trợ (platformFeeGross − km = phí thực thu)
 };
 
-/** VAT rate áp cho phần cước vận tải HTX và phần phí nền tảng (8%). */
-export const HTX_VAT_RATE = 0.08;
-
 export type ExpandedHtx = {
   // Khối cột đầu — tách "giá cước trước VAT" của khách thành phần cước vận tải
-  // HTX và phần phí nền tảng (gộp, gồm khuyến mại tài trợ), mỗi phần kèm VAT 8%.
+  // HTX và phần phí nền tảng (gộp, gồm khuyến mại tài trợ), mỗi phần kèm VAT thực tế từ backend.
   // Bốn cột này cộng lại = tổng khách trả.
-  htxFareBeforeVat: number; // cước vận tải HTX trước VAT = priceBeforeVat − platformFeeGross
-  htxFareVat: number; // VAT cước vận tải HTX = 8% × htxFareBeforeVat
-  appFeeBeforeVat: number; // phí APP trước VAT = platformFeeGross (gồm khuyến mại tài trợ)
-  appFeeVat: number; // VAT phí nền tảng VIGO = 8% × appFeeBeforeVat
+  htxFareBeforeVat: number; // cước vận tải HTX trước VAT = priceBeforeVat − appFeeBeforeVat
+  htxFareVat: number; // VAT cước vận tải HTX (= htxVatRemit từ backend)
+  appFeeBeforeVat: number; // phí APP trước VAT (tách theo tỉ trọng VAT thực kê)
+  appFeeVat: number; // VAT phí nền tảng VIGO (= vigoVatRemit từ backend)
   customerTotal: number; // 10 = tổng khách trả (= 4 cột trên cộng lại)
   priceBeforeVat: number; // 8 — giá cước trước VAT của khách (dùng nội bộ)
   vat: number; // 9 — tổng VAT (dùng nội bộ)
@@ -53,8 +50,7 @@ export type ExpandedHtx = {
 
 export function expandHtxRow(f: HtxFinancials): ExpandedHtx {
   const priceBeforeVat = f.grossRevenue - f.totalVat;
-  // Commission HTX + VIGO đến từ backend (theo tỉ lệ riêng mỗi HTX) — KHÔNG
-  // hardcode tỉ lệ 5%/15%; chỉ tỉ lệ VAT 8% là cố định.
+  // Commission và VAT HTX + VIGO đến từ backend theo từng chuyến — không hardcode tỉ lệ.
   const platformFee = f.htxCommission + f.vigoCommission; // 16 = phí nền tảng thực thu
   const driverPit = f.htxTotalReceived - f.htxCommission - f.htxVatRemit; // 17 = thu nhập × 1,5%
   const driverDeductTotal = platformFee + driverPit; // 18
