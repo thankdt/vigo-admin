@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import {
   expandDateRange,
   formatDateRangesSummary,
+  getUpcomingLibraryHolidayPresets,
   groupLibraryHolidaysIntoPresets,
   resolveHolidayAndWeekendSurcharge,
   upsertHolidayRuleCleanly,
@@ -75,6 +76,33 @@ describe('holiday-pricing helpers', () => {
     expect(presets[1].label).toBe('Tết Nguyên Đán (05/02–07/02)');
     expect(presets[1].dates).toEqual(['2027-02-05', '2027-02-06', '2027-02-07']);
     expect(presets[2].label).toBe('Lễ 30/4 – 1/5 (30/04–01/05)');
+  });
+
+  it('getUpcomingLibraryHolidayPresets bỏ qua ngày lễ quá khứ và hiện các dịp lễ sắp tới kèm năm (vd cuối 12/2026 hiện lễ 2027)', () => {
+    const upcoming = getUpcomingLibraryHolidayPresets(
+      [
+        { date: '2026-01-01', name: 'Tết Dương lịch' },
+        { date: '2026-02-16', name: 'Giao thừa Tết Nguyên Đán' },
+        { date: '2026-02-17', name: 'Tết Nguyên Đán' },
+        { date: '2026-09-02', name: 'Quốc khánh' },
+        { date: '2027-01-01', name: 'Tết Dương lịch' },
+        { date: '2027-02-05', name: 'Giao thừa Tết Nguyên Đán' },
+        { date: '2027-02-06', name: 'Tết Nguyên Đán' },
+        { date: '2027-02-07', name: 'Nghỉ Tết Nguyên Đán' },
+        { date: '2027-04-30', name: 'Ngày Giải phóng miền Nam' },
+        { date: '2027-05-01', name: 'Quốc tế Lao động' },
+        { date: '2027-09-02', name: 'Quốc khánh' },
+      ],
+      '2026-12-30',
+      5,
+    );
+    expect(upcoming.map((p) => p.label)).toEqual([
+      'Tết Dương lịch (01/01/2027)',
+      'Tết Nguyên Đán (05/02–07/02/2027)',
+      'Lễ 30/4 – 1/5 (30/04–01/05/2027)',
+      'Quốc khánh (02/09/2027)',
+    ]);
+    expect(upcoming.every((p) => p.firstDate >= '2026-12-30')).toBe(true);
   });
 
   it('resolveHolidayAndWeekendSurcharge tính chính xác AMOUNT, PERCENT, OFF và không cộng dồn cuối tuần', () => {
@@ -223,5 +251,33 @@ describe('HolidayPricingManager — luồng chọn ngày trên lịch & lưu', (
     await user.click(screen.getByRole('button', { name: /Áp dụng cho 1 ngày/i }));
 
     expect(await screen.findByText('Tắt phụ phí (0đ)')).toBeInTheDocument();
+  });
+
+  it('không hiện dịp lễ quá khứ ở thanh chọn nhanh mà hiện dịp lễ sắp tới kèm năm và nhảy đúng sang năm đó khi bấm', async () => {
+    const user = userEvent.setup();
+    mockGetHolidayPricing.mockResolvedValueOnce({
+      ...sampleResponse,
+      libraryHolidays: [
+        { date: '2025-01-01', name: 'Tết Dương lịch' },
+        { date: '2026-01-01', name: 'Tết Dương lịch' },
+        { date: '2026-02-16', name: 'Tết Nguyên Đán' },
+        { date: '2026-09-02', name: 'Quốc khánh' },
+        { date: '2099-01-01', name: 'Tết Dương lịch' },
+        { date: '2099-02-05', name: 'Giao thừa Tết Nguyên Đán' },
+        { date: '2099-02-06', name: 'Tết Nguyên Đán' },
+      ],
+    });
+
+    render(<HolidayPricingManager />);
+    expect(await screen.findByText('Chọn nhanh dịp lễ VN sắp tới:')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /01\/01\/2026/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /16\/02/ })).not.toBeInTheDocument();
+
+    const upcomingTet = screen.getByRole('button', { name: 'Tết Nguyên Đán (05/02–06/02/2099)' });
+    await user.click(upcomingTet);
+
+    expect(await screen.findByText('Tháng 2 / 2099')).toBeInTheDocument();
+    expect(screen.getByText('Chọn nhanh dịp lễ VN năm 2099:')).toBeInTheDocument();
+    expect(screen.getByText('Thiết lập cho 2 ngày đã chọn')).toBeInTheDocument();
   });
 });

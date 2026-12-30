@@ -206,49 +206,84 @@ export type LibraryHolidayPreset = {
   firstDate: string;
 };
 
-/** Gom các ngày lễ chính thức VN liền kề trong 1 năm thành nút chọn nhanh (VD Tết 5 ngày, 30/4–1/5). */
-export function groupLibraryHolidaysIntoPresets(
-  libraryHolidays: LibraryHolidayDay[],
-  year: number,
+function buildLibraryHolidayPresets(
+  holidays: LibraryHolidayDay[],
+  includeYearInRange: boolean,
 ): LibraryHolidayPreset[] {
-  const prefix = `${year}-`;
-  const inYear = libraryHolidays
-    .filter((h) => h.date.startsWith(prefix))
-    .sort((a, b) => a.date.localeCompare(b.date));
-  if (inYear.length === 0) return [];
+  const dedup = Array.from(
+    new Map(holidays.filter((h) => isValidIsoDate(h.date)).map((h) => [h.date, h])).values(),
+  ).sort((a, b) => a.date.localeCompare(b.date));
+  if (dedup.length === 0) return [];
 
   const groups: LibraryHolidayDay[][] = [];
-  let cur: LibraryHolidayDay[] = [inYear[0]];
-  for (let i = 1; i < inYear.length; i++) {
+  let cur: LibraryHolidayDay[] = [dedup[0]];
+  for (let i = 1; i < dedup.length; i++) {
     const prev = cur[cur.length - 1];
-    if (addDaysIso(prev.date, 1) === inYear[i].date) {
-      cur.push(inYear[i]);
+    if (addDaysIso(prev.date, 1) === dedup[i].date) {
+      cur.push(dedup[i]);
     } else {
       groups.push(cur);
-      cur = [inYear[i]];
+      cur = [dedup[i]];
     }
   }
   groups.push(cur);
 
   return groups.map((g) => {
     const dates = g.map((x) => x.date);
+    const first = dates[0];
+    const last = dates[dates.length - 1];
     const hasTet = g.some((x) => /tết nguyên đán/i.test(x.name));
+    const hasNewYear = g.some((x) => /tết dương lịch/i.test(x.name));
     const has304 = dates.some((d) => d.endsWith('-04-30')) && dates.some((d) => d.endsWith('-05-01'));
     const baseName = hasTet
       ? 'Tết Nguyên Đán'
       : has304
         ? 'Lễ 30/4 – 1/5'
-        : g[0].name;
-    const rangeTxt =
-      dates.length === 1
-        ? formatShortVnDate(dates[0], false)
-        : `${formatShortVnDate(dates[0], false)}–${formatShortVnDate(dates[dates.length - 1], false)}`;
+        : hasNewYear
+          ? 'Tết Dương lịch'
+          : g[0].name;
+
+    let rangeTxt: string;
+    if (dates.length === 1) {
+      rangeTxt = formatShortVnDate(first, includeYearInRange);
+    } else if (!includeYearInRange) {
+      rangeTxt = `${formatShortVnDate(first, false)}–${formatShortVnDate(last, false)}`;
+    } else {
+      const sameYear = first.slice(0, 4) === last.slice(0, 4);
+      rangeTxt = `${formatShortVnDate(first, !sameYear)}–${formatShortVnDate(last, true)}`;
+    }
+
     return {
       label: `${baseName} (${rangeTxt})`,
       dates,
-      firstDate: dates[0],
+      firstDate: first,
     };
   });
+}
+
+/** Gom các ngày lễ chính thức VN liền kề trong 1 năm thành nút chọn nhanh (VD Tết 5 ngày, 30/4–1/5). */
+export function groupLibraryHolidaysIntoPresets(
+  libraryHolidays: LibraryHolidayDay[],
+  year: number,
+): LibraryHolidayPreset[] {
+  const prefix = `${year}-`;
+  return buildLibraryHolidayPresets(
+    libraryHolidays.filter((h) => h.date.startsWith(prefix)),
+    false,
+  );
+}
+
+/**
+ * Lấy danh sách dịp lễ VN đang diễn ra hoặc sắp tới (`ngày cuối >= todayIso`) xuyên năm,
+ * hiển thị kèm năm để cuối năm (vd 30/12/2026) không hiện toàn dịp lễ quá khứ của năm cũ.
+ */
+export function getUpcomingLibraryHolidayPresets(
+  libraryHolidays: LibraryHolidayDay[],
+  todayIso: string,
+  maxCount = 5,
+): LibraryHolidayPreset[] {
+  const all = buildLibraryHolidayPresets(libraryHolidays, true);
+  return all.filter((p) => (p.dates[p.dates.length - 1] ?? '') >= todayIso).slice(0, maxCount);
 }
 
 export function findMatchingHolidayRule(

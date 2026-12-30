@@ -57,6 +57,7 @@ import {
   formatShortVnDate,
   formatSurchargeBadge,
   getMonthCalendarCells,
+  getUpcomingLibraryHolidayPresets,
   getVnTodayIso,
   groupLibraryHolidaysIntoPresets,
   isValidIsoDate,
@@ -187,10 +188,14 @@ export function HolidayPricingManager() {
     [loaded?.legacyExtraHolidayDates],
   );
 
-  const presetsForViewYear = React.useMemo(
-    () => groupLibraryHolidaysIntoPresets(loaded?.libraryHolidays ?? [], viewYear),
-    [loaded?.libraryHolidays, viewYear],
-  );
+  const showingFutureYear = viewYear > initialYear;
+  const quickHolidayPresets = React.useMemo(() => {
+    const list = loaded?.libraryHolidays ?? [];
+    if (showingFutureYear) {
+      return groupLibraryHolidaysIntoPresets(list, viewYear);
+    }
+    return getUpcomingLibraryHolidayPresets(list, todayIso, 5);
+  }, [loaded?.libraryHolidays, showingFutureYear, viewYear, todayIso]);
 
   const selectedSet = React.useMemo(() => new Set(selectedDates), [selectedDates]);
 
@@ -323,7 +328,8 @@ export function HolidayPricingManager() {
     setRangeAnchor(null);
     jumpToIsoDate(dates[0]);
     setPreviewDate(dates[0]);
-    setRuleName(`${label.replace(/\s*\([^)]*\)\s*$/, '')} ${dates[0].slice(0, 4)}`);
+    const targetYear = (dates[dates.length - 1] ?? dates[0]).slice(0, 4);
+    setRuleName(`${label.replace(/\s*\([^)]*\)\s*$/, '')} ${targetYear}`);
   };
 
   const loadRuleIntoEditor = (rule: HolidayPricingRule) => {
@@ -873,15 +879,17 @@ export function HolidayPricingManager() {
               </Button>
             </div>
 
-            {/* Nút chọn nhanh dịp lễ VN trong năm đang xem */}
-            {presetsForViewYear.length > 0 && (
+            {/* Nút chọn nhanh dịp lễ VN sắp tới (hoặc theo năm tương lai đang xem) */}
+            {quickHolidayPresets.length > 0 && (
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                   <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                  Chọn nhanh dịp lễ VN năm {viewYear}:
+                  {showingFutureYear
+                    ? `Chọn nhanh dịp lễ VN năm ${viewYear}:`
+                    : 'Chọn nhanh dịp lễ VN sắp tới:'}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {presetsForViewYear.map((p) => (
+                  {quickHolidayPresets.map((p) => (
                     <Button
                       key={p.firstDate}
                       type="button"
